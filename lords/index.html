@@ -1281,7 +1281,7 @@ function drawTop(){
   for(const[ic,v]of[['ic_gold',r[0]],['ic_wood',r[1]],['ic_ore',r[2]]]){icon(ic,x,1);T(String(v),x+10,3,'#f8e8c0');x+=10+tw(String(v))+8;}
   const inc=income(0);T('+'+inc[0],x,3,'#a0d070');
   const m=Math.floor((G.day-1)/28)+1,wk=Math.floor(((G.day-1)%28)/7)+1,d=(G.day-1)%7+1;
-  const ds='М'+m+' Н'+wk+' Д'+d;T(ds,W-PW-6,3,'#f4f0e0',5,'right');
+  const ds='М'+m+' Н'+wk+' Д'+d;T(ds,W-PW-22,3,'#f4f0e0',5,'right');fsBtn(W-PW-17,0,15,TOPH-1);
   btn(W-PW+2,0,PW-3,TOPH-1,'Меню',()=>{OV='menu';},{sz:5});
 }
 function drawMini(){
@@ -1406,6 +1406,7 @@ function drawTown(){
   if(hh){T(hh.name,rx+2,ay,'#c8a070',5);for(let i=0;i<5;i++){const sx=rx+i*(sw+1),sy=ay+7;drawSlot(sx,sy,sw,22,hh.army[i],slotSel&&slotSel.a===hh.army&&slotSel.i===i,0);region(sx,sy,sw,22,()=>slotTap(hh.army,i,t.gar));}}
   else T('Герой не в замке',rx+2,ay+14,'#6a5a50',4);
   const by=H-17;
+  fsBtn(W-72,by,16,14);
   btn(W-52,by,48,14,'Выход',()=>{scene='map';townCur=null;slotSel=null;invalidatePath();sfx('click');});
   if(t.b.market)btn(W-104,by,48,14,'Рынок',()=>market());
   T('Тап по отряду, затем по ячейке — переместить',6,by+5,'#807060',4);
@@ -1511,6 +1512,7 @@ function drawBattle(dt){
   // queue strip
   const q=queue(b,Math.min(12,Math.floor((W-8)/20)));const qx=Math.floor((W-q.length*20)/2);
   q.forEach((s,i)=>{frame(qx+i*20,1,19,19,i===0?'sel':'slot');ctx.fillStyle=TEAMC[s.side?'1':'0'][0];ctx.fillRect(qx+i*20+2,2+16,15,1);dspr(s.u,s.side?1:0,qx+i*20+2,2,s.side===1);});
+  fsBtn(W-17,2,15,15);
   // bottom bar
   const by=H-26;ctx.fillStyle='rgba(20,14,16,.85)';ctx.fillRect(0,by,W,26);ctx.fillStyle='#8a6a48';ctx.fillRect(0,by,W,1);
   let msg=b.msg;if(!msg&&st)msg='';T(b.mode?'Выберите цель заклинания':msg||'',6,by+3,'#f4f0e0',5);
@@ -1543,7 +1545,14 @@ function drawTitle(){
   btn(bx,y,bw,15,'Новая игра',()=>{newGame();});y+=18;
   btn(bx,y,bw,15,'Как играть',()=>help());
   T('v1.0 · мышь или тач',W-4,H-8,'#6a6070',4,'right');
+  fsBtn(W-20,4,16,14);
 }
+
+function isFull(){return!!(document.fullscreenElement||document.webkitFullscreenElement);}
+function fsBtn(x,y,w,h){btn(x,y,w,h,'',()=>toggleFull());
+  const f=isFull(),cx=x+Math.floor(w/2),cy=y+Math.floor(h/2),a=3;ctx.fillStyle='#f8e8c0';
+  for(const[sx,sy]of[[-1,-1],[1,-1],[-1,1],[1,1]]){const px=cx+sx*a,py=cy+sy*a;const ox=f?-sx:sx,oy=f?-sy:sy;
+    ctx.fillRect(Math.min(px,px+ox*2)+(ox<0?1:0)-(sx>0?1:0),py-(sy>0?1:0),3,1);ctx.fillRect(px-(sx>0?1:0),Math.min(py,py+oy*2)+(oy<0?1:0)-(sy>0?1:0),1,3);}}
 /* ---------------- audio ---------------- */
 let AC=null,MASTER=null,MUS=null,MUTED=false,NOISE=null,curSong=null,songStep=0,songT=0;
 try{MUTED=localStorage.getItem('pixelLordsMute')==='1';}catch(e){}
@@ -1630,7 +1639,8 @@ addEventListener('keydown',e=>{initAudio();KEYS[e.key]=1;
   if(e.key==='m'||e.key==='ь')setMute(!MUTED);
 });
 addEventListener('keyup',e=>{KEYS[e.key]=0;});
-function goFull(){const d=document.documentElement;const f=d.requestFullscreen||d.webkitRequestFullscreen;if(f&&!document.fullscreenElement){try{const p=f.call(d);if(p&&p.catch)p.catch(()=>{});}catch(e){}}
+function toggleFull(){if(isFull()){const e=document.exitFullscreen||document.webkitExitFullscreen;try{const p=e&&e.call(document);if(p&&p.catch)p.catch(()=>{});}catch(_){}}else goFull();}
+function goFull(){const d=document.documentElement;const f=d.requestFullscreen||d.webkitRequestFullscreen;if(f&&!isFull()){try{const p=f.call(d);if(p&&p.catch)p.catch(()=>toast('Полный экран недоступен'));}catch(e){toast('Полный экран недоступен');}}else if(!f)toast('Полный экран недоступен');
   try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{});}catch(e){}}
 
 /* ---------------- resize ---------------- */
@@ -1644,7 +1654,7 @@ function resize(){
   if(G&&scene!=='title')clampCam();
   if(B&&B.inter)B.bg=battleBg(B.terr),B.vis&&B.st.forEach(s=>{const v=B.vis[s.id];[v.x,v.y]=hcen(s.c,s.r);});
 }
-addEventListener('resize',resize);resize();
+addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);document.addEventListener('webkitfullscreenchange',resize);resize();
 
 /* ---------------- main loop ---------------- */
 let last=performance.now();
