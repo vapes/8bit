@@ -1320,14 +1320,22 @@ function drawDialog(){
 /* ---------------- adventure map rendering ---------------- */
 const PB=72;function PORT(){return H>W;}
 function VW(){return PORT()?W:W-PW;}function VH(){return PORT()?H-TOPH-PB:H-TOPH;}
-function clampCam(){camX=clamp(Math.round(camX),0,MW*TS-VW());camY=clamp(Math.round(camY),0,MH*TS-VH());}
-function centerOn(x,y){camX=x*TS+8-VW()/2;camY=y*TS+8-VH()/2;clampCam();}
+let ZM=1;try{ZM=+localStorage.getItem('pixelLordsZoom')||1;}catch(_){}
+function zMin(){return Math.max(Math.min(VW()/(MW*TS),VH()/(MH*TS)),0.5);}
+function zSnap(z){const k=Math.max(1,K);const n=Math.round(z*k);return Math.max(Math.ceil(zMin()*k-1e-6),Math.min(Math.round(3*k),n))/k;}
+function CW(){return VW()/ZM;}function CH(){return VH()/ZM;}
+function setZoom(z,sx,sy){// sx,sy: screen point (logical) to keep fixed
+  const nz=zSnap(z);if(sx===undefined){sx=VW()/2;sy=TOPH+VH()/2;}const wx=camX+sx/ZM,wy=camY+(sy-TOPH)/ZM;ZM=nz;camX=wx-sx/ZM;camY=wy-(sy-TOPH)/ZM;clampCam();try{localStorage.setItem('pixelLordsZoom',String(ZM));}catch(_){}}
+function clampCam(){if(Math.abs(zSnap(ZM)-ZM)>1e-6)ZM=zSnap(ZM);const q=ZM*Math.max(1,K);const mw=MW*TS,mh=MH*TS;camX=mw<CW()?Math.round((mw-CW())/2*q)/q:clamp(Math.round(camX*q)/q,0,mw-CW());camY=mh<CH()?Math.round((mh-CH())/2*q)/q:clamp(Math.round(camY*q)/q,0,mh-CH());}
+function centerOn(x,y){camX=x*TS+8-CW()/2;camY=y*TS+8-CH()/2;clampCam();}
+function s2w(px,py){return[camX+px/ZM,camY+(py-TOPH)/ZM];}
 function heroPos(h){let x=h.x*TS,y=h.y*TS;if(MV&&MV.h===h&&MV.path[MV.i]!==undefined){const n=MV.path[MV.i],dur=0.12;const f=Math.min(1,MV.t/dur);if(h.owner===0||visible(h.x,h.y)){x+=((n%MW)*TS-x)*f;y+=(((n/MW)|0)*TS-y)*f;}}return[x,y];}
 function drawMap(dt){
-  const vw=VW(),vh=VH();ctx.save();ctx.beginPath();ctx.rect(0,TOPH,vw,vh);ctx.clip();
-  ctx.drawImage(TERR,camX*TQ,camY*TQ,vw*TQ,vh*TQ,0,TOPH,vw,vh);
-  const x0=Math.floor(camX/TS),y0=Math.floor(camY/TS),x1=Math.min(MW-1,Math.ceil((camX+vw)/TS)),y1=Math.min(MH-1,Math.ceil((camY+vh)/TS));
-  const ox=-camX,oy=TOPH-camY;
+  const vw=VW(),vh=VH(),cw=CW(),ch=CH();ctx.save();ctx.beginPath();ctx.rect(0,TOPH,vw,vh);ctx.clip();
+  ctx.fillStyle='#0b0a10';ctx.fillRect(0,TOPH,vw,vh);ctx.translate(0,TOPH);ctx.scale(ZM,ZM);
+  {const sx=Math.max(0,camX),sy=Math.max(0,camY),dx=sx-camX,dy=sy-camY,sw=Math.min(cw-dx,MW*TS-sx),sh=Math.min(ch-dy,MH*TS-sy);ctx.drawImage(TERR,sx*TQ,sy*TQ,sw*TQ,sh*TQ,dx,dy,sw,sh);}
+  const x0=Math.max(0,Math.floor(camX/TS)),y0=Math.max(0,Math.floor(camY/TS)),x1=Math.min(MW-1,Math.ceil((camX+cw)/TS)),y1=Math.min(MH-1,Math.ceil((camY+ch)/TS));
+  const ox=-camX,oy=-camY;
   // water sparkle
   ctx.fillStyle='#bfe0ff';
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){if(G.ter[idx(x,y)]!==4)continue;for(let k=0;k<2;k++){const h=hash2(x,y,k+40);const ph=(TIME*0.5+h*7)%1;if(ph<0.35){const px=x*TS+2+Math.floor(hash2(x,y,k+50)*11)+Math.floor(ph*6),py=y*TS+3+Math.floor(hash2(x,y,k+60)*11);ctx.fillRect(px+ox,py+oy,2,1);}}}
@@ -1364,8 +1372,9 @@ function drawMap(dt){
         if(dy===1){ctx.fillRect(px+k+((k>>1)%2),py+16,1,1);ctx.fillRect(px+k+1-((k>>1)%2),py+18,1,1);}
         if(dy===-1){ctx.fillRect(px+k+((k>>1)%2),py-1,1,1);ctx.fillRect(px+k+1-((k>>1)%2),py-3,1,1);}}}}
   // hover
-  if(mouse.in&&mouse.x<vw&&mouse.y>TOPH&&mouse.y<TOPH+vh&&!DLG.length&&!OV){const tx=Math.floor((mouse.x+camX)/TS),ty=Math.floor((mouse.y-TOPH+camY)/TS);ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=1;ctx.strokeRect(tx*TS+ox+0.5,ty*TS+oy+0.5,TS-1,TS-1);}
+  if(mouse.in&&mouse.x<vw&&mouse.y>TOPH&&mouse.y<TOPH+vh&&!DLG.length&&!OV){const[wx,wy]=s2w(mouse.x,mouse.y);const tx=Math.floor(wx/TS),ty=Math.floor(wy/TS);ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=1;ctx.strokeRect(tx*TS+ox+0.5,ty*TS+oy+0.5,TS-1,TS-1);}
   ctx.restore();
+  {const bx=vw-16,by=TOPH+3;btn(bx,by,13,13,'+',()=>setZoom(ZM+1/Math.max(1,K)),{sz:7,dis:ZM>=zSnap(9)-1e-6});btn(bx,by+15,13,13,'-',()=>setZoom(ZM-1/Math.max(1,K)),{sz:7,dis:ZM<=zSnap(0)+1e-6});}
   if(INFO){const isz=tw(INFO,5)+10>vw-4?4:5;const w=Math.min(vw-2,tw(INFO,isz)+10);const x=Math.floor((vw-w)/2),iy=TOPH+vh-17;frame(x,iy,w,13,'dark');T(INFO,x+5,iy+4+(5-isz)/2,'#f4f0e0',isz);}
   if(phase==='ai'){const s='Ход противника...';const w=tw(s,6)+16;frame(Math.floor((vw-w)/2),TOPH+20,w,16,'dark');T(s,vw/2,TOPH+25,'#e86060',6,'center');}
 }
@@ -1390,8 +1399,8 @@ function drawMini(mx,my,mw){
   const sx=mw/MW,sy=mh/MH;
   for(const h of G.heroes)if(h.alive&&(h.owner===0||visible(h.x,h.y))){ctx.fillStyle=h.owner?'#ff6060':'#ffffff';ctx.fillRect(mx+h.x*sx-1,my+h.y*sy-1,3,3);}
   for(const t of G.towns)if(G.fog[idx(t.x,t.y)]){ctx.fillStyle=TEAMC[String(t.owner)][0];ctx.fillRect(mx+t.x*sx-2,my+t.y*sy-2,4,4);}
-  ctx.strokeStyle='#f8e8c0';ctx.lineWidth=0.6;ctx.strokeRect(mx+camX/TS*sx,my+camY/TS*sy,VW()/TS*sx,VH()/TS*sy);
-  region(mx,my,mw,mh,(px,py)=>{camX=(px-mx)/sx*TS-VW()/2;camY=(py-my)/sy*TS-VH()/2;clampCam();});
+  ctx.strokeStyle='#f8e8c0';ctx.lineWidth=0.6;ctx.strokeRect(mx+Math.max(0,camX)/TS*sx,my+Math.max(0,camY)/TS*sy,Math.min(MW,CW()/TS)*sx,Math.min(MH,CH()/TS)*sy);
+  region(mx,my,mw,mh,(px,py)=>{camX=(px-mx)/sx*TS-CW()/2;camY=(py-my)/sy*TS-CH()/2;clampCam();});
   return my+mh;
 }
 function drawSlot(x,y,w,h,s,sel,team){frame(x,y,w,h,sel?'sel':'slot');if(s){const hc=hi('mon_'+s.u,0);if(hc){const sc=Math.min(1,(h-3)*2/hc.height,(w-2)*2/hc.width)/2;ctx.drawImage(hc,x+Math.round((w-hc.width*sc)/2),y+h-1.5-hc.height*sc,hc.width*sc,hc.height*sc);}else dspr(s.u,team,x+Math.floor((w-16)/2),y+1,false);const ns=String(s.n),sz=w<22?4:5;T(ns,x+w-2,y+h-sz-2,'#fff',sz,'right');}}
@@ -1442,7 +1451,7 @@ function endDay(){if(phase!=='player'||MV||G.over)return;
 function mapTap(px,py){
   if(phase!=='player'||MV||G.over)return;
   if(px>=VW()||py<TOPH||py>=TOPH+VH())return;
-  const tx=Math.floor((px+camX)/TS),ty=Math.floor((py-TOPH+camY)/TS);if(tx<0||ty<0||tx>=MW||ty>=MH)return;
+  const[wx,wy]=s2w(px,py);const tx=Math.floor(wx/TS),ty=Math.floor(wy/TS);if(tx<0||ty<0||tx>=MW||ty>=MH)return;
   const h=G.heroes[0];if(!h.alive)return;
   if(tx===h.x&&ty===h.y){const t=townAt(tx,ty);if(t&&t.owner===0)openTown(t);else{OV='hero';heroSlotSel=-1;}SEL=null;return;}
   if(!G.fog[idx(tx,ty)]){INFO='Неизведанные земли';SEL=null;return;}
@@ -1738,29 +1747,42 @@ function newGame(){genMap((Math.random()*1e9)|0);startScene();
   dialog('Владыки Пикселей',['Сэр Альдрик, орды Гром-Каана собираются в замке «Чёрный Клык» на северо-востоке.','Соберите армию, захватите шахты и возьмите вражеский замок!'],[{l:'В путь!'},{l:'Как играть',f:help}]);saveGame();}
 
 /* ---------------- input ---------------- */
-let ptr=null;
+let ptr=null,PTRS=new Map(),pinch=null;
 function toLogical(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H];}
 function hitAt(x,y){for(let i=HIT.length-1;i>=0;i--){const h=HIT[i];if(x>=h.x&&y>=h.y&&x<h.x+h.w&&y<h.y+h.h)return h;}return null;}
-cv.addEventListener('pointerdown',e=>{initAudio();const[x,y]=toLogical(e);ptr={x0:x,y0:y,x,y,cx:camX,cy:camY,drag:false,id:e.pointerId};const h=hitAt(x,y);PRESS=h&&h.fn?{x:h.x,y:h.y}:null;mouse={x,y,in:true};try{cv.setPointerCapture(e.pointerId);}catch(_){}});
-cv.addEventListener('pointermove',e=>{const[x,y]=toLogical(e);mouse={x,y,in:e.pointerType==='mouse'};
-  if(ptr){ptr.x=x;ptr.y=y;if(!ptr.drag&&Math.hypot(x-ptr.x0,y-ptr.y0)>5&&!PRESS&&scene==='map'&&!DLG.length&&!OV&&ptr.x0<VW()&&ptr.y0>TOPH&&ptr.y0<TOPH+VH())ptr.drag=true;
-    if(ptr.drag){camX=ptr.cx-(x-ptr.x0);camY=ptr.cy-(y-ptr.y0);clampCam();}}});
+function onMapView(x,y){return scene==='map'&&!DLG.length&&!OV&&x<VW()&&y>TOPH&&y<TOPH+VH();}
+function pinchStart(){const p=[...PTRS.values()];const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])||1,mx=(p[0][0]+p[1][0])/2,my=(p[0][1]+p[1][1])/2;
+  pinch={d0:d,z0:ZM,wx:camX+mx/ZM,wy:camY+(my-TOPH)/ZM};ptr=null;PRESS=null;}
+cv.addEventListener('pointerdown',e=>{initAudio();const[x,y]=toLogical(e);PTRS.set(e.pointerId,[x,y]);try{cv.setPointerCapture(e.pointerId);}catch(_){}
+  if(PTRS.size===2&&onMapView(x,y)){pinchStart();return;}if(PTRS.size>1)return;
+  ptr={x0:x,y0:y,x,y,cx:camX,cy:camY,drag:false,id:e.pointerId};const h=hitAt(x,y);PRESS=h&&h.fn?{x:h.x,y:h.y}:null;mouse={x,y,in:true};});
+cv.addEventListener('pointermove',e=>{const[x,y]=toLogical(e);if(PTRS.has(e.pointerId))PTRS.set(e.pointerId,[x,y]);mouse={x,y,in:e.pointerType==='mouse'};
+  if(pinch&&PTRS.size>=2){const p=[...PTRS.values()];const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])||1,mx=(p[0][0]+p[1][0])/2,my=(p[0][1]+p[1][1])/2;
+    ZM=zSnap(pinch.z0*d/pinch.d0);camX=pinch.wx-mx/ZM;camY=pinch.wy-(my-TOPH)/ZM;clampCam();return;}
+  if(ptr&&ptr.id===e.pointerId){ptr.x=x;ptr.y=y;if(!ptr.drag&&Math.hypot(x-ptr.x0,y-ptr.y0)>5&&!PRESS&&onMapView(ptr.x0,ptr.y0))ptr.drag=true;
+    if(ptr.drag){camX=ptr.cx-(x-ptr.x0)/ZM;camY=ptr.cy-(y-ptr.y0)/ZM;clampCam();}}});
 cv.addEventListener('pointerleave',()=>{mouse.in=false;});
-function up(e){if(!ptr)return;const[x,y]=toLogical(e);const p=ptr;ptr=null;PRESS=null;if(e.pointerType!=='mouse')mouse.in=false;if(p.drag)return;
+function up(e){PTRS.delete(e.pointerId);if(pinch){if(PTRS.size<2){try{localStorage.setItem('pixelLordsZoom',String(ZM));}catch(_){}}if(PTRS.size===0)pinch=null;return;}
+  if(!ptr||ptr.id!==e.pointerId)return;const[x,y]=toLogical(e);const p=ptr;ptr=null;PRESS=null;if(e.pointerType!=='mouse')mouse.in=false;if(p.drag)return;
   const h=hitAt(x,y);if(!isFull()&&!(h&&h.fs))goFull(true);if(h){if(h.fn)h.fn(x,y);return;}
   if(DLG.length||OV)return;
   if(scene==='map')mapTap(x,y);else if(scene==='battle')battleTap(x,y);}
 cv.addEventListener('pointerup',up);
-cv.addEventListener('pointercancel',()=>{ptr=null;PRESS=null;});
+cv.addEventListener('pointercancel',e=>{PTRS.delete(e.pointerId);if(!PTRS.size)pinch=null;ptr=null;PRESS=null;});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
-cv.addEventListener('wheel',e=>{if(scene==='map'){camX+=e.deltaX;camY+=e.deltaY;clampCam();}e.preventDefault();},{passive:false});
+let wheelAcc=0;
+cv.addEventListener('wheel',e=>{if(scene==='map'){const[x,y]=toLogical(e);
+    const zoomy=e.ctrlKey||e.deltaMode===1||(e.deltaX===0&&Math.abs(e.deltaY)>=50);
+    if(zoomy&&onMapView(x,y)){wheelAcc+=e.deltaY*(e.deltaMode===1?33:1)*(e.ctrlKey?4:1);const st=1/Math.max(1,K);
+      while(wheelAcc>=100){wheelAcc-=100;setZoom(ZM-st,x,y);}while(wheelAcc<=-100){wheelAcc+=100;setZoom(ZM+st,x,y);}}
+    else{camX+=e.deltaX/ZM;camY+=e.deltaY/ZM;clampCam();}}e.preventDefault();},{passive:false});
 const KEYS={};
 addEventListener('keydown',e=>{initAudio();KEYS[e.key]=1;
   if(e.key==='Escape'){if(DLG.length){const d=DLG[0];const c=d.buttons[d.buttons.length-1];if(d.buttons.length>1||!c.f){DLG.shift();c.f&&c.f();}}else if(OV)OV=null;else if(scene==='town'){scene='map';invalidatePath();}else if(scene==='map')OV='menu';}
   if(e.key==='Enter'&&DLG.length&&DLG[0].buttons.length===1){const d=DLG.shift();d.buttons[0].f&&d.buttons[0].f();}
   if(DLG.length||OV)return;
-  if(scene==='map'){if(e.key==='e'||e.key==='у')endDay();if(e.key==='t'||e.key==='е'){const t=G.towns.find(t=>t.owner===0);if(t&&phase==='player')openTown(t);}if(e.key==='h'||e.key==='р'){OV='hero';heroSlotSel=-1;}
+  if(scene==='map'){if(e.key==='e'||e.key==='у')endDay();if(e.key==='+'||e.key==='=')setZoom(ZM+1/Math.max(1,K));if(e.key==='-'||e.key==='_')setZoom(ZM-1/Math.max(1,K));if(e.key==='t'||e.key==='е'){const t=G.towns.find(t=>t.owner===0);if(t&&phase==='player')openTown(t);}if(e.key==='h'||e.key==='р'){OV='hero';heroSlotSel=-1;}
     if(e.key===' '&&G.heroes[0].alive)centerOn(G.heroes[0].x,G.heroes[0].y);}
   if(scene==='battle'&&playerTurn()&&!busy()){const st=B.cur;if(e.key==='w'||e.key==='ц')act(B,st,{k:'wait'});if(e.key==='d'||e.key==='в')act(B,st,{k:'defend'});}
   if(scene==='battle'&&(e.key==='a'||e.key==='ф'))B.auto=!B.auto;
@@ -1799,7 +1821,7 @@ function frameLoop(now){
   if(scene==='title')drawTitle();
   else if(scene==='map'||scene==='town'){
     if(!DLG.length&&!OV){for(let i=0;i<(MV&&MV.h.owner===1?4:1);i++)stepMove(dt);}
-    if(MV&&MV.h.owner===0){const h=MV.h;const[px,py]=heroPos(h);const tx=px+8-VW()/2,ty=py+8-VH()/2;camX+=(tx-camX)*Math.min(1,dt*6);camY+=(ty-camY)*Math.min(1,dt*6);clampCam();}
+    if(MV&&MV.h.owner===0){const h=MV.h;const[px,py]=heroPos(h);const tx=px+8-CW()/2,ty=py+8-CH()/2;camX+=(tx-camX)*Math.min(1,dt*6);camY+=(ty-camY)*Math.min(1,dt*6);clampCam();}
     if(scene==='map'){if(KEYS.ArrowLeft)camX-=200*dt;if(KEYS.ArrowRight)camX+=200*dt;if(KEYS.ArrowUp)camY-=200*dt;if(KEYS.ArrowDown)camY+=200*dt;if(KEYS.ArrowLeft||KEYS.ArrowRight||KEYS.ArrowUp||KEYS.ArrowDown)clampCam();
       drawMap(dt);drawTop();drawPanel();drawToasts(dt);}
     else drawTown();
