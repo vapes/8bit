@@ -20,15 +20,18 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none
 #game{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
 #screen::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(rgba(0,0,0,.16) 50%,rgba(0,0,0,0) 50%);background-size:100% calc(100% / 192)}
-/* D-pad */
-#dpad{position:absolute;left:50%;top:58%;width:var(--dp);height:var(--dp);transform:translate(-50%,-50%);
-  border-radius:50%;background:#16161b;box-shadow:inset 0 0 0 3px #2a2a33,0 0 18px rgba(0,0,0,.8);pointer-events:none}
-.arm{position:absolute;width:33%;height:33%;background:#34343e;box-shadow:inset 0 -3px 0 #1c1c22,inset 0 2px 0 #4a4a56;
-  display:flex;align-items:center;justify-content:center;color:#77778a;font-size:calc(var(--dp)*.12)}
-.arm.u{left:33.5%;top:4%;border-radius:6px 6px 0 0}.arm.d{left:33.5%;bottom:4%;border-radius:0 0 6px 6px}
-.arm.l{left:4%;top:33.5%;border-radius:6px 0 0 6px}.arm.r{right:4%;top:33.5%;border-radius:0 6px 6px 0}
-.arm.c{left:33.5%;top:33.5%;background:#2c2c35;box-shadow:none}
-.arm.on{background:#d82800;color:#fcd8a8;box-shadow:inset 0 -3px 0 #801000}
+/* floating joystick */
+#left{z-index:3}
+#stick{position:absolute;left:0;top:0;width:var(--dp);height:var(--dp);border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,#262630 0,#18181e 62%,#121216 100%);box-shadow:inset 0 0 0 3px #34343e,0 0 18px rgba(0,0,0,.8);
+  opacity:.7;transition:opacity .15s}
+#stick.act{opacity:.95;transition:none}
+#knob{position:absolute;left:29%;top:29%;width:42%;height:42%;border-radius:50%;
+  background:radial-gradient(circle at 40% 35%,#74748a,#3a3a46 70%);box-shadow:0 4px 0 #0c0c10,0 0 10px rgba(0,0,0,.6)}
+#stick.on #knob{background:radial-gradient(circle at 40% 35%,#ff7a50,#d02010 70%);box-shadow:0 4px 0 #4a0000,0 0 10px rgba(0,0,0,.6)}
+.ar{position:absolute;color:#4c4c5e;font-size:calc(var(--dp)*.11);line-height:1;transform:translate(-50%,-50%)}
+.ar.u{left:50%;top:11%}.ar.d{left:50%;top:89%}.ar.l{left:11%;top:50%}.ar.r{left:89%;top:50%}
+.ar.on{color:#f8b800}
 /* buttons */
 .btn{position:absolute;width:var(--bs);height:var(--bs);border-radius:50%;transform:translate(-50%,-50%);
   background:radial-gradient(circle at 40% 35%,#f04030,#a00c0c 70%);box-shadow:0 5px 0 #4a0000,0 0 14px rgba(0,0,0,.8);
@@ -50,9 +53,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none
   <div id="left" class="side">
     <div id="muteBtn" class="small">♪ ON</div>
     <div id="fsBtn" class="small">⛶</div>
-    <div id="dpad">
-      <div class="arm u">▲</div><div class="arm d">▼</div><div class="arm l">◀</div><div class="arm r">▶</div><div class="arm c"></div>
-    </div>
+    <div id="stick"><i class="ar u">▲</i><i class="ar d">▼</i><i class="ar l">◀</i><i class="ar r">▶</i><div id="knob"></div></div>
   </div>
   <div id="screen"><canvas id="game"></canvas></div>
   <div id="right" class="side">
@@ -403,19 +404,31 @@ const KMAP={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',
 addEventListener('keydown',e=>{initAudio();if(e.code==='Enter'||e.code==='KeyP'){if(!e.repeat)startQ=true;e.preventDefault();return;}
   const k=KMAP[e.code];if(k){key[k]=1;e.preventDefault();}if(e.code==='KeyM')toggleMute();});
 addEventListener('keyup',e=>{const k=KMAP[e.code];if(k)key[k]=0;});
-const leftEl=$('#left'),rightEl=$('#right'),dpadEl=$('#dpad');
-const arms={u:$('.arm.u'),d:$('.arm.d'),l:$('.arm.l'),r:$('.arm.r')};
-let stickId=null;
-function stickAt(e){const r=dpadEl.getBoundingClientRect();const dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+const leftEl=$('#left'),rightEl=$('#right'),stickEl=$('#stick'),knobEl=$('#knob');
+const arrs={u:$('.ar.u'),d:$('.ar.d'),l:$('.ar.l'),r:$('.ar.r')};
+let stickId=null,DP=140,lastDir='0000';const SB={x:0,y:0};
+function setBase(x,y){SB.x=x;SB.y=y;stickEl.style.transform=`translate(${x-DP/2}px,${y-DP/2}px)`;}
+function setKnob(x,y){knobEl.style.transform=`translate(${x}px,${y}px)`;}
+function stickHome(){const r=leftEl.getBoundingClientRect();setBase(r.width/2,r.height*.6);setKnob(0,0);}
+// floating stick: appears under the thumb, knob follows, base is dragged along if the thumb goes too far
+function stickAt(e,start){
+  const r=leftEl.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,R=DP*.32;
+  if(start)setBase(clamp(x,DP*.42,r.width-DP*.2),clamp(y,DP*.5,r.height-DP*.45));
+  let dx=x-SB.x,dy=y-SB.y,d=Math.hypot(dx,dy);
+  if(d>R){const k=(d-R)/d;setBase(clamp(SB.x+dx*k,DP*.42,r.width-DP*.2),clamp(SB.y+dy*k,DP*.5,r.height-DP*.45));dx=x-SB.x;dy=y-SB.y;d=Math.hypot(dx,dy);}
+  const kd=Math.min(d,R);setKnob(d?dx/d*kd:0,d?dy/d*kd:0);
   tch.l=tch.r=tch.u=tch.d=0;
-  if(Math.hypot(dx,dy)>r.width*.1){const a=Math.atan2(dy,dx)*180/Math.PI;
-    tch.r=+(Math.abs(a)<67.5);tch.l=+(Math.abs(a)>112.5);tch.d=+(a>22.5&&a<157.5);tch.u=+(a<-22.5&&a>-157.5);}
+  if(d>R*.22){const a=Math.atan2(dy,dx)*180/Math.PI;
+    // wide horizontal zones so running never turns into aiming by accident
+    tch.r=+(Math.abs(a)<60);tch.l=+(Math.abs(a)>120);tch.d=+(a>30&&a<150);tch.u=+(a<-30&&a>-150);}
+  const dir=''+tch.l+tch.r+tch.u+tch.d;
+  if(dir!==lastDir){lastDir=dir;if(dir!=='0000')try{navigator.vibrate&&navigator.vibrate(8);}catch(_){}}
   dpadVis();}
-function dpadVis(){for(const k in arms)arms[k].classList.toggle('on',!!(tch[k]||key[k]));}
-leftEl.addEventListener('pointerdown',e=>{if(e.target.closest('.small'))return;e.preventDefault();unlock();stickId=e.pointerId;
-  try{leftEl.setPointerCapture(e.pointerId);}catch(_){}stickAt(e);});
-leftEl.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickAt(e);});
-const stickEnd=e=>{if(e.pointerId===stickId){stickId=null;tch.l=tch.r=tch.u=tch.d=0;dpadVis();}};
+function dpadVis(){let any=0;for(const k in arrs){const v=!!(tch[k]||key[k]);any|=v;arrs[k].classList.toggle('on',v);}stickEl.classList.toggle('on',!!any);}
+leftEl.addEventListener('pointerdown',e=>{if(e.target.closest('.small')||stickId!==null)return;e.preventDefault();unlock();stickId=e.pointerId;
+  try{leftEl.setPointerCapture(e.pointerId);}catch(_){}stickEl.classList.add('act');stickAt(e,true);});
+leftEl.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickAt(e,false);});
+const stickEnd=e=>{if(e.pointerId===stickId){stickId=null;lastDir='0000';tch.l=tch.r=tch.u=tch.d=0;stickEl.classList.remove('act');stickHome();dpadVis();}};
 ['pointerup','pointercancel','lostpointercapture'].forEach(n=>leftEl.addEventListener(n,stickEnd));
 const bA=$('#bA');const btnPtr=new Map();
 function btnAt(e){btnPtr.set(e.pointerId,{a:1,b:0});btnSync();}
@@ -448,7 +461,7 @@ function layout(){
   const side=Math.floor((vw-gw)/2);
   const sc=$('#screen');sc.style.width=gw+'px';sc.style.height=gh+'px';
   leftEl.style.width=rightEl.style.width=side+'px';
-  const dp=Math.min(side*.9,vh*.55);document.documentElement.style.setProperty('--dp',dp+'px');
+  DP=Math.round(Math.min(Math.max(side*.95,110),vh*.5));document.documentElement.style.setProperty('--dp',DP+'px');if(stickId===null)stickHome();
   const bs=Math.min(side*.82,vh*.5);document.documentElement.style.setProperty('--bs',bs+'px');
   bA.style.left=(side*.5)+'px';bA.style.top=(vh*.58)+'px';
 }
