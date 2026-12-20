@@ -616,7 +616,7 @@ function updPlayer(){
   if(P.jump)P.anim++;
   P.aim=aimDir();
   if(P.cool>0)P.cool--;
-  if((inp.l||inp.r||inp.u||inp.d)&&P.cool<=0)fire();
+  if((inp.l||inp.r||inp.u||inp.d||stickId!==null)&&P.cool<=0)fire();
   if(P.y>H+12){if(P.y<H+20){fx.push({k:'splash',x:P.x,y:178,t:0});sfx('splash');}P.inv=0;P.barrier=0;P.dead=1;P.dT=40;P.vy=0;P.y=H+40;sfx('die');}
 }
 function findSafeX(){for(let x=camX+40;x<camX+W-20;x+=8){const ps=platsAt(x);if(ps.some(p=>p.g))return x;}
@@ -869,7 +869,7 @@ function render(){
     text('8-BIT RUN & GUN',W/2,92,'#3cbcfc',1,true);
     if((frame>>5)%2)text('PRESS JUMP',W/2,120,'#fcfcfc',2,true);
     text('HI '+String(G.hi).padStart(7,'0'),W/2,146,'#bcbcbc',1,true);
-    text('MOVE TO SHOOT   A JUMP   DOWN+A DROP',W/2,160,'#f8b800',1,true);
+    text('HOLD STICK TO FIRE   DOWN+JUMP DROP',W/2,160,'#f8b800',1,true);
     return;}
   drawHUD();
   if(banner>0&&state==='play'){ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(0,70,W,36);
