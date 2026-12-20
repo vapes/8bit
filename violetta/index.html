@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#ffb6e6">
 <title>Виолетта и радужный единорог</title>
-<meta name="claude:search" content="A cute phone browser game: a flying unicorn follows your finger across a pastel sky, leaving a rainbow trail behind it, collecting sweet 'pochiki' and dodging grumpy thunderclouds. Stars give a shield and magnet, hearts restore lives.">
+<meta name="claude:search" content="A cute phone browser game: a flying unicorn follows your finger across a pastel sky, leaving a rainbow trail behind it, collecting sprinkled donuts and dodging cheeky cartoon swirl poops, while the speed keeps rising. Stars give a shield and magnet, hearts restore lives.">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#ffd6f0;touch-action:none;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -123,7 +123,7 @@ let state = 'menu', stateT = 0, time = 0, score = 0, lives = 3, inv = 0, starT =
 let flashT = 0, shake = 0;
 const p = { x: 0, y: 0, tx: 0, ty: 0, vy: 0, flap: 0 };
 let trail = [], items = [], foes = [], parts = [], floaters = [];
-let spawnT = 0, foeT = 0, bonusT = 0;
+let spawnT = 0, foeT = 0, bonusT = 0, speedUpT = 0;
 const keys = {};
 let pointerDown = false;
 
@@ -133,7 +133,7 @@ function reset() {
   time = 0; score = 0; lives = 3; inv = 0; starT = 0; dist = 0; combo = 0;
   p.x = W * 0.28; p.y = H * 0.5; p.tx = p.x; p.ty = p.y; p.vy = 0;
   trail = []; items = []; foes = []; parts = []; floaters = [];
-  spawnT = 0.5; foeT = 5; bonusT = 12;
+  spawnT = 0.5; foeT = 5; bonusT = 12; speedUpT = 0;
 }
 
 function setState(s) { state = s; stateT = 0; }
@@ -152,14 +152,14 @@ function spawnPattern() {
     if (kind === 1) y = y0 + Math.sin(i / (n - 1) * Math.PI * 2) * amp;
     else if (kind === 2) y = y0 - Math.sin(i / (n - 1) * Math.PI) * amp;
     else if (kind === 3) y = y0 + (i - n / 2) * 18 * S * dir;
-    items.push({ type: 'p', x: W + 30 * S + i * gap, y: clamp(y, top, bot), r: 13 * S, ph: rnd(0, TAU), hue: Math.floor(Math.random() * 4) });
+    items.push({ type: 'p', x: W + 30 * S + i * gap, y: clamp(y, top, bot), r: 18 * S, ph: rnd(0, TAU), hue: Math.floor(Math.random() * 4) });
   }
   return (n * gap) / speed + rnd(0.4, 1.1);
 }
 function spawnFoe() {
   const top = 90 * S, bot = H - 50 * S;
   const big = Math.random() < 0.3;
-  foes.push({ x: W + 80 * S, y: rnd(top, bot), y0: 0, r: (big ? 40 : 30) * S, ph: rnd(0, TAU), amp: rnd(10, 40) * S, sp: rnd(1.0, 1.25), zap: 0 });
+  foes.push({ x: W + 80 * S, y: rnd(top, bot), y0: 0, r: (big ? 40 : 30) * S, ph: rnd(0, TAU), amp: rnd(10, 40) * S, sp: rnd(1.0, 1.25), });
   foes[foes.length - 1].y0 = foes[foes.length - 1].y;
 }
 
@@ -224,8 +224,11 @@ function update(dt) {
     return;
   }
 
-  const prog = Math.min(1, time / 150);
-  speed = Math.max(W, 520 * S) * (0.26 + prog * 0.22);
+  const prog = Math.min(1, time / 120);
+  // speed keeps growing the whole game, a little bit every second
+  speed = Math.max(W, 520 * S) * Math.min(0.85, 0.24 + time * 0.0045);
+  speedUpT += dt;
+  if (speedUpT >= 15) { speedUpT = 0; floatText(W / 2, H * 0.3, 'Быстрее!', '#ff9f1c'); sfxStar(); }
   dist += speed * dt;
 
   // keyboard
@@ -298,8 +301,6 @@ function update(dt) {
     const f = foes[i];
     f.x -= speed * f.sp * dt; f.ph += dt * 2;
     f.y = f.y0 + Math.sin(f.ph) * f.amp;
-    f.zap -= dt;
-    if (f.zap < -rnd(1, 3)) f.zap = 0.25;
     if (f.x < -120 * S) { foes.splice(i, 1); continue; }
     const d = Math.hypot(f.x - p.x, f.y - p.y);
     if (d < f.r * 0.85 + r * 0.7) {
@@ -309,7 +310,7 @@ function update(dt) {
         burst(f.x, f.y, RAINBOW, 24, 240);
         floatText(f.x, f.y, 'Пуф! +2', '#9b5de5');
       } else if (inv <= 0) {
-        lives--; inv = 1.8; shake = 0.35; flashT = 0.25; combo = 0; sfxHit();
+        lives--; inv = 1.8; floatText(p.x, p.y - 40 * S, 'Фу!', '#7a4526'); shake = 0.35; flashT = 0.25; combo = 0; sfxHit();
         burst(p.x, p.y, ['#8a7fa8', '#cfc6e8', '#fff'], 18, 200);
         if (lives <= 0) {
           if (score > best) { best = score; saveBest(); newBest = true; } else newBest = false;
@@ -516,24 +517,38 @@ function drawUnicorn(x, y, s, t, tilt) {
   }
 }
 
-const POCHIK = [['#ff8fd8', '#ff3fa4'], ['#ffe27a', '#ff9f1c'], ['#9fe8ff', '#3fa9ff'], ['#c6a8ff', '#8a4dff']];
+// donuts: [icing light, icing dark]
+const POCHIK = [['#ffb3dd', '#ff5fb5'], ['#a86a45', '#7a4526'], ['#d9c2ff', '#9b6bff'], ['#b5f2df', '#4fcfa6']];
+const SPRINKLES = ['#ff4d6d', '#ffe156', '#4cc9f0', '#5be37a', '#fff', '#9b5de5'];
 function drawPochik(it) {
-  const y = it.y + Math.sin(it.ph) * 4 * S, r = it.r;
+  const x = it.x, y = it.y + Math.sin(it.ph) * 4 * S, r = it.r;
   const c = POCHIK[it.hue];
-  // wrapper ends (like a candy)
-  ctx.fillStyle = c[1];
-  ctx.beginPath(); ctx.moveTo(it.x - r * 0.8, y); ctx.lineTo(it.x - r * 1.7, y - r * 0.7); ctx.lineTo(it.x - r * 1.6, y + r * 0.7); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(it.x + r * 0.8, y); ctx.lineTo(it.x + r * 1.7, y - r * 0.7); ctx.lineTo(it.x + r * 1.6, y + r * 0.7); ctx.closePath(); ctx.fill();
-  const g = ctx.createRadialGradient(it.x - r * 0.35, y - r * 0.35, r * 0.1, it.x, y, r);
-  g.addColorStop(0, '#fff'); g.addColorStop(0.35, c[0]); g.addColorStop(1, c[1]);
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(it.x, y, r, 0, TAU); ctx.fill();
-  // cute face
-  ctx.fillStyle = '#4a2340';
-  ctx.beginPath(); ctx.arc(it.x - r * 0.32, y - r * 0.05, r * 0.11, 0, TAU); ctx.arc(it.x + r * 0.32, y - r * 0.05, r * 0.11, 0, TAU); ctx.fill();
-  ctx.strokeStyle = '#4a2340'; ctx.lineWidth = Math.max(1, r * 0.09);
-  ctx.beginPath(); ctx.arc(it.x, y + r * 0.12, r * 0.2, 0.2, Math.PI - 0.2); ctx.stroke();
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(it.ph * 0.5) * 0.25);
+  // dough
+  ctx.fillStyle = '#e8a860';
+  ctx.beginPath(); ctx.arc(0, r * 0.08, r, 0, TAU); ctx.arc(0, r * 0.08, r * 0.38, 0, TAU, true); ctx.fill('evenodd');
+  // icing with wavy edge
+  const g = ctx.createRadialGradient(-r * 0.4, -r * 0.4, r * 0.1, 0, 0, r);
+  g.addColorStop(0, '#fff'); g.addColorStop(0.3, c[0]); g.addColorStop(1, c[1]);
+  ctx.fillStyle = g; ctx.beginPath();
+  for (let i = 0; i <= 24; i++) {
+    const a = i / 24 * TAU, rr = r * (0.86 + 0.07 * Math.sin(i * 2.7));
+    if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr - r * 0.04); else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr - r * 0.04);
+  }
+  ctx.closePath();
+  ctx.moveTo(r * 0.47, -r * 0.04); ctx.arc(0, -r * 0.04, r * 0.47, 0, TAU, true);
+  ctx.fill('evenodd');
+  // sprinkles
+  ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.2, r * 0.11);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7 + it.hue, rr = r * (0.62 + (i % 3) * 0.09);
+    const sx = Math.cos(a) * rr, sy = Math.sin(a) * rr - r * 0.04, d = r * 0.1;
+    ctx.strokeStyle = SPRINKLES[(i + it.hue) % SPRINKLES.length];
+    ctx.beginPath(); ctx.moveTo(sx - Math.cos(a * 3) * d, sy - Math.sin(a * 3) * d); ctx.lineTo(sx + Math.cos(a * 3) * d, sy + Math.sin(a * 3) * d); ctx.stroke();
+  }
+  ctx.restore();
   ctx.globalAlpha = 0.6 + 0.4 * Math.sin(it.ph * 1.7);
-  drawSparkle(it.x + r * 0.7, y - r * 0.8, r * 0.22, '#fff');
+  drawSparkle(x + r * 0.75, y - r * 0.85, r * 0.22, '#fff');
   ctx.globalAlpha = 1;
 }
 function drawStar(x, y, r, rot, fill) {
@@ -550,23 +565,57 @@ function drawHeart(x, y, r, fill) {
   ctx.bezierCurveTo(x + r * 0.7, y - r * 1.2, x + r * 1.4, y - r * 0.1, x, y + r * 0.9);
   ctx.fill();
 }
+// cute japanese-style swirl poop
 function drawFoe(f) {
-  const s = f.r / 34;
-  const x = f.x - 30 * s, y = f.y;
-  if (f.zap > 0) { // little lightning
-    ctx.strokeStyle = '#ffe156'; ctx.lineWidth = 4 * s; ctx.beginPath();
-    ctx.moveTo(f.x, y + 20 * s); ctx.lineTo(f.x - 8 * s, y + 38 * s); ctx.lineTo(f.x + 4 * s, y + 38 * s); ctx.lineTo(f.x - 6 * s, y + 58 * s); ctx.stroke();
+  const s = f.r / 34, x = f.x, y = f.y + 6 * s;
+  const wig = Math.sin(f.ph * 3) * 0.08;
+  // stink lines
+  ctx.strokeStyle = 'rgba(120,160,60,.55)'; ctx.lineWidth = 2.5 * s; ctx.lineCap = 'round';
+  for (let i = -1; i <= 1; i++) {
+    ctx.beginPath();
+    for (let k = 0; k <= 8; k++) {
+      const yy = y - 48 * s - k * 3 * s, xx = x + i * 14 * s + Math.sin(k * 0.9 + f.ph * 4 + i) * 3 * s;
+      if (k === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+    }
+    ctx.stroke();
   }
-  puffyCloud(x, y, s, '#7e7398');
-  puffyCloud(x + 2 * s, y - 4 * s, s * 0.92, '#958bb0');
-  // grumpy face
-  const fx = f.x, fy = y - 2 * s;
-  ctx.fillStyle = '#2d2440';
-  ctx.beginPath(); ctx.arc(fx - 11 * s, fy, 3.6 * s, 0, TAU); ctx.arc(fx + 11 * s, fy, 3.6 * s, 0, TAU); ctx.fill();
-  ctx.strokeStyle = '#2d2440'; ctx.lineWidth = 2.6 * s; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(fx - 17 * s, fy - 9 * s); ctx.lineTo(fx - 6 * s, fy - 5 * s);
-  ctx.moveTo(fx + 17 * s, fy - 9 * s); ctx.lineTo(fx + 6 * s, fy - 5 * s); ctx.stroke();
-  ctx.beginPath(); ctx.arc(fx, fy + 13 * s, 6 * s, Math.PI + 0.4, -0.4); ctx.stroke();
+  ctx.save(); ctx.translate(x, y); ctx.rotate(wig);
+  const tier = (cy, rx, ry) => {
+    const g = ctx.createLinearGradient(0, cy - ry, 0, cy + ry);
+    g.addColorStop(0, '#b07444'); g.addColorStop(1, '#6e3f1f');
+    ctx.fillStyle = g; ctx.strokeStyle = '#4e2a12'; ctx.lineWidth = 2 * s;
+    ctx.beginPath(); ctx.ellipse(0, cy, rx * s, ry * s, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.28)';
+    ctx.beginPath(); ctx.ellipse(-rx * 0.4 * s, cy - ry * 0.45 * s, rx * 0.3 * s, ry * 0.22 * s, -0.2, 0, TAU); ctx.fill();
+  };
+  tier(16, 36, 14);
+  tier(0, 28, 12);
+  tier(-15, 19, 10);
+  // swirl tip
+  ctx.fillStyle = '#8a552c'; ctx.strokeStyle = '#4e2a12';
+  ctx.beginPath(); ctx.moveTo(-9 * s, -22 * s); ctx.quadraticCurveTo(2 * s, -44 * s, 12 * s, -36 * s);
+  ctx.quadraticCurveTo(4 * s, -34 * s, 8 * s, -22 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // face
+  const blink = (f.ph % 4) < 0.15;
+  ctx.fillStyle = '#fff';
+  if (!blink) {
+    ctx.beginPath(); ctx.ellipse(-10 * s, 1 * s, 6 * s, 7 * s, 0, 0, TAU); ctx.ellipse(10 * s, 1 * s, 6 * s, 7 * s, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#1d1008';
+    ctx.beginPath(); ctx.arc(-9 * s, 2.5 * s, 3.4 * s, 0, TAU); ctx.arc(11 * s, 2.5 * s, 3.4 * s, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(-8 * s, 1 * s, 1.2 * s, 0, TAU); ctx.arc(12 * s, 1 * s, 1.2 * s, 0, TAU); ctx.fill();
+  } else {
+    ctx.strokeStyle = '#1d1008'; ctx.lineWidth = 2 * s;
+    ctx.beginPath(); ctx.moveTo(-15 * s, 2 * s); ctx.lineTo(-5 * s, 2 * s); ctx.moveTo(5 * s, 2 * s); ctx.lineTo(15 * s, 2 * s); ctx.stroke();
+  }
+  // cheeky open mouth with tongue
+  ctx.fillStyle = '#3a1608';
+  ctx.beginPath(); ctx.arc(0, 15 * s, 6 * s, 0, Math.PI); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ff6f8f';
+  ctx.beginPath(); ctx.arc(1.5 * s, 18.5 * s, 3 * s, 0, Math.PI); ctx.fill();
+  ctx.fillStyle = 'rgba(255,120,160,.5)';
+  ctx.beginPath(); ctx.ellipse(-20 * s, 11 * s, 4 * s, 2.5 * s, 0, 0, TAU); ctx.ellipse(20 * s, 11 * s, 4 * s, 2.5 * s, 0, 0, TAU); ctx.fill();
+  ctx.restore();
 }
 
 function text(str, x, y, size, fill, align, stroke) {
@@ -675,7 +724,7 @@ function render() {
     text('и радужный единорог', W / 2, H * 0.2 + big * 0.85, big * 0.36, '#8a4dff', 'center', '#fff');
     const sz = Math.min(20 * S, W / 22);
     text('Веди пальцем — единорог летит за ним!', W / 2, H * 0.66, sz, '#6b3fa0', 'center', '#fff');
-    text('Собирай почики, облетай тучки', W / 2, H * 0.66 + sz * 1.5, sz, '#6b3fa0', 'center', '#fff');
+    text('Собирай пончики, облетай какашки', W / 2, H * 0.66 + sz * 1.5, sz, '#6b3fa0', 'center', '#fff');
     const pulse = 1 + Math.sin(time * 4) * 0.05;
     text('Нажми, чтобы лететь!', W / 2, H * 0.84, 30 * S * pulse, '#ff3fa4', 'center', '#fff');
     if (best > 0) text('Рекорд: ' + best, W / 2, H * 0.84 + 40 * S, 18 * S, '#8a4dff', 'center', '#fff');
@@ -686,9 +735,9 @@ function render() {
     ctx.fillStyle = 'rgba(255,214,240,' + 0.6 * a + ')'; ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = a;
     const big = Math.min(W / 9, 56 * S);
-    text('Ой, тучки!', W / 2, H * 0.3, big, '#8a4dff', 'center', '#fff');
-    drawPochik({ x: W / 2 - 70 * S, y: H * 0.46, r: 22 * S, ph: time * 4, hue: 0 });
-    text('Почиков: ' + score, W / 2 + 25 * S, H * 0.46, 34 * S, '#ff3fa4', 'center', '#fff');
+    text('Фу, какашка!', W / 2, H * 0.3, big, '#8a4dff', 'center', '#fff');
+    drawPochik({ x: W / 2 - 130 * S, y: H * 0.46, r: 22 * S, ph: time * 4, hue: 0 });
+    text('Пончиков: ' + score, W / 2 + 25 * S, H * 0.46, 34 * S, '#ff3fa4', 'center', '#fff');
     if (newBest) rainbowText('Новый рекорд!', W / 2, H * 0.57, 30 * S);
     else text('Рекорд: ' + best, W / 2, H * 0.57, 22 * S, '#8a4dff', 'center', '#fff');
     if (stateT > 0.9) text('Нажми, чтобы лететь ещё', W / 2, H * 0.74, 26 * S * (1 + Math.sin(time * 4) * 0.05), '#ff3fa4', 'center', '#fff');
