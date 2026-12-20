@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <title>Iron Jungle — 8-bit run &amp; gun</title>
-<meta name="claude:search" content="An original 8-bit side-scrolling run-and-gun shooter played in landscape on a phone. The 4:3 pixel-art game screen sits in the middle with a touch D-pad on the left and A/B jump and fire buttons on the right. Multi-layer parallax jungle, night city and snow backgrounds, chiptune music, weapon capsules and a fortress boss at the end of each stage.">
+<meta name="claude:search" content="An original 8-bit side-scrolling run-and-gun shooter played in landscape on a phone. The 4:3 pixel-art game screen sits in the middle with a touch D-pad on the left and a big jump button on the right; the hero fires automatically while moving. Multi-layer parallax jungle, night city and snow backgrounds, chiptune music, weapon capsules and a fortress boss at the end of each stage.">
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
@@ -32,12 +32,12 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none
 /* buttons */
 .btn{position:absolute;width:var(--bs);height:var(--bs);border-radius:50%;transform:translate(-50%,-50%);
   background:radial-gradient(circle at 40% 35%,#f04030,#a00c0c 70%);box-shadow:0 5px 0 #4a0000,0 0 14px rgba(0,0,0,.8);
-  display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:calc(var(--bs)*.34);color:#ffd8d0;pointer-events:none}
+  display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:calc(var(--bs)*.2);color:#ffd8d0;pointer-events:none}
 .btn span{position:absolute;top:104%;font-size:calc(var(--bs)*.17);color:#888;letter-spacing:1px}
 .btn.on{background:radial-gradient(circle at 40% 35%,#ff7a50,#d02010 70%);box-shadow:0 1px 0 #4a0000;margin-top:4px}
 .small{position:absolute;top:calc(10px + env(safe-area-inset-top));padding:6px 12px;border-radius:14px;background:#2a2a33;color:#aaa;
   font-size:13px;font-weight:bold;letter-spacing:1px;border:1px solid #3a3a46;z-index:2}
-#startBtn{right:14px}#muteBtn{left:14px}#fsBtn{left:86px}
+#muteBtn{left:14px}#fsBtn{left:86px}
 .small.on{background:#d82800;color:#fff}
 #rot{display:none;position:fixed;inset:0;background:#000;z-index:9;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:18px;line-height:1.6;color:#f8b800}
 #rot b{font-size:56px;display:block;animation:r 1.6s infinite ease-in-out}
@@ -56,9 +56,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none
   </div>
   <div id="screen"><canvas id="game"></canvas></div>
   <div id="right" class="side">
-    <div id="startBtn" class="small">START</div>
-    <div id="bB" class="btn">B<span>FIRE</span></div>
-    <div id="bA" class="btn">A<span>JUMP</span></div>
+    <div id="bA" class="btn">JUMP</div>
   </div>
 </div>
 <div id="rot"><b>📱</b>Поверни телефон горизонтально</div>
@@ -399,9 +397,9 @@ function sfx(n){if(!AC||AC.state!=='running')return;const t=AC.currentTime;switc
 /* ---------------- input ---------------- */
 const tch={l:0,r:0,u:0,d:0,a:0,b:0};
 const key={l:0,r:0,u:0,d:0,a:0,b:0};
-const inp={l:0,r:0,u:0,d:0,a:0,b:0};let prevA=0,startQ=false;
+const inp={l:0,r:0,u:0,d:0,a:0,b:0};let prevA=0,startQ=false,aQ=false;
 const KMAP={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',
-  KeyZ:'a',KeyJ:'a',Space:'a',KeyX:'b',KeyK:'b'};
+  KeyZ:'a',KeyJ:'a',Space:'a',KeyX:'a',KeyK:'a'};
 addEventListener('keydown',e=>{initAudio();if(e.code==='Enter'||e.code==='KeyP'){if(!e.repeat)startQ=true;e.preventDefault();return;}
   const k=KMAP[e.code];if(k){key[k]=1;e.preventDefault();}if(e.code==='KeyM')toggleMute();});
 addEventListener('keyup',e=>{const k=KMAP[e.code];if(k)key[k]=0;});
@@ -419,24 +417,18 @@ leftEl.addEventListener('pointerdown',e=>{if(e.target.closest('.small'))return;e
 leftEl.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickAt(e);});
 const stickEnd=e=>{if(e.pointerId===stickId){stickId=null;tch.l=tch.r=tch.u=tch.d=0;dpadVis();}};
 ['pointerup','pointercancel','lostpointercapture'].forEach(n=>leftEl.addEventListener(n,stickEnd));
-const bA=$('#bA'),bB=$('#bB');const btnPtr=new Map();
-function btnAt(e){const ra=bA.getBoundingClientRect(),rb=bB.getBoundingClientRect();
-  const da=Math.hypot(e.clientX-(ra.left+ra.width/2),e.clientY-(ra.top+ra.height/2));
-  const db=Math.hypot(e.clientX-(rb.left+rb.width/2),e.clientY-(rb.top+rb.height/2));
-  const s={a:0,b:0};const rad=ra.width*.5;
-  if(Math.abs(da-db)<rad*.35&&Math.min(da,db)<rad*1.6){s.a=s.b=1;}else if(da<db)s.a=1;else s.b=1;
-  btnPtr.set(e.pointerId,s);btnSync();}
+const bA=$('#bA');const btnPtr=new Map();
+function btnAt(e){btnPtr.set(e.pointerId,{a:1,b:0});btnSync();}
 function btnSync(){tch.a=tch.b=0;for(const s of btnPtr.values()){tch.a|=s.a;tch.b|=s.b;}
-  bA.classList.toggle('on',!!(tch.a||key.a));bB.classList.toggle('on',!!(tch.b||key.b));}
+  bA.classList.toggle('on',!!(tch.a||key.a));}
 rightEl.addEventListener('pointerdown',e=>{if(e.target.closest('.small'))return;e.preventDefault();unlock();
-  try{rightEl.setPointerCapture(e.pointerId);}catch(_){}btnAt(e);});
+  try{rightEl.setPointerCapture(e.pointerId);}catch(_){}aQ=true;btnAt(e);});
 rightEl.addEventListener('pointermove',e=>{if(btnPtr.has(e.pointerId))btnAt(e);});
 const btnEnd=e=>{if(btnPtr.delete(e.pointerId))btnSync();};
 ['pointerup','pointercancel','lostpointercapture'].forEach(n=>rightEl.addEventListener(n,btnEnd));
-$('#startBtn').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();unlock();startQ=true;});
 $('#muteBtn').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();unlock();toggleMute();});
 $('#fsBtn').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();goFull();});
-$('#screen').addEventListener('pointerdown',e=>{e.preventDefault();unlock();if(state==='title'||state==='over')startQ=true;});
+$('#screen').addEventListener('pointerdown',e=>{e.preventDefault();unlock();if(state!=='play')startQ=true;});
 function toggleMute(){muted=!muted;if(master)master.gain.value=muted?0:.55;const m=$('#muteBtn');m.textContent=muted?'♪ OFF':'♪ ON';m.classList.toggle('on',muted);}
 let fsTried=false;
 function goFull(){const d=document.documentElement;const rq=d.requestFullscreen||d.webkitRequestFullscreen;
@@ -457,15 +449,14 @@ function layout(){
   const sc=$('#screen');sc.style.width=gw+'px';sc.style.height=gh+'px';
   leftEl.style.width=rightEl.style.width=side+'px';
   const dp=Math.min(side*.9,vh*.55);document.documentElement.style.setProperty('--dp',dp+'px');
-  const bs=Math.min(side*.42,vh*.24);document.documentElement.style.setProperty('--bs',bs+'px');
-  bB.style.left=(side*.3)+'px';bB.style.top=(vh*.66)+'px';
-  bA.style.left=(side*.72)+'px';bA.style.top=(vh*.44)+'px';
+  const bs=Math.min(side*.82,vh*.5);document.documentElement.style.setProperty('--bs',bs+'px');
+  bA.style.left=(side*.5)+'px';bA.style.top=(vh*.58)+'px';
 }
 addEventListener('resize',layout);addEventListener('orientationchange',()=>setTimeout(layout,200));layout();
 
 /* ---------------- level ---------------- */
 let LV,P=null,camX=0,bul,ebul,ens,fx,pick,frame=0,state='title',stT=0,shake=0,banner=0,G={stage:0,score:0,lives:3,hi:(()=>{try{return+(localStorage.ijHi||0)}catch(_){return 0}})(),next1up:20000};
-let runT=0,flyT=0,bossOn=false,boss=null;
+let aPress=false,runT=0,flyT=0,bossOn=false,boss=null;
 function buildLevel(n){
   const R=mulberry(1234+n*7919);
   const plats=[],sp=[];const L=3300+Math.min(n,6)*250;
@@ -595,7 +586,7 @@ function updPlayer(){
   let mv=0;if(!P.prone){if(l)mv=-1;if(r)mv=1;}
   if(mv)P.face=mv;
   P.vx=mv*1.3;
-  const jp=inp.a&&!prevA;
+  const jp=aPress;
   if(jp&&P.onG){
     if(d&&!P.plat.g){P.drop=P.plat;P.dropT=14;P.onG=false;P.vy=.6;P.jump=false;}
     else{P.vy=-4.75;P.onG=false;P.jump=true;sfx('jump');}
@@ -612,7 +603,7 @@ function updPlayer(){
   if(P.jump)P.anim++;
   P.aim=aimDir();
   if(P.cool>0)P.cool--;
-  if(inp.b&&P.cool<=0)fire();
+  if((inp.l||inp.r||inp.u||inp.d)&&P.cool<=0)fire();
   if(P.y>H+12){if(P.y<H+20){fx.push({k:'splash',x:P.x,y:178,t:0});sfx('splash');}P.inv=0;P.barrier=0;P.dead=1;P.dT=40;P.vy=0;P.y=H+40;sfx('die');}
 }
 function findSafeX(){for(let x=camX+40;x<camX+W-20;x+=8){const ps=platsAt(x);if(ps.some(p=>p.g))return x;}
@@ -676,8 +667,9 @@ function updBoss(){
 function update(){
   frame++;
   for(const k of['l','r','u','d','a','b'])inp[k]=tch[k]||key[k];
-  if(frame%2===0){dpadVis();bA.classList.toggle('on',!!inp.a);bB.classList.toggle('on',!!inp.b);}
-  const st=startQ;startQ=false;
+  if(frame%2===0){dpadVis();bA.classList.toggle('on',!!inp.a);}
+  const aP=(inp.a&&!prevA)||aQ;aQ=false;
+  const st=startQ||(state!=='play'&&aP);startQ=false;
   if(shake>0)shake--;
   if(state==='title'){stT++;camX+=.6;if(st){newGame();}if(!MUS.song&&AC&&stT>2)playSong('title');prevA=inp.a;return;}
   if(state==='pause'){if(st){state='play';sfx('pause');}prevA=inp.a;return;}
@@ -693,7 +685,7 @@ function update(){
   while(LV.si<LV.sp.length&&LV.sp[LV.si].x<camX+W+12){spawn(LV.sp[LV.si]);LV.si++;}
   if(!bossOn&&--runT<=0){spawnRunner(camX+W+6);runT=Math.max(38,85-diff()*7)+rnd()*90;}
   if(!bossOn&&--flyT<=0&&camX>300){ens.push({t:'fly',x:camX+W+16,y0:40+rnd()*50,y:0,ph:0,vx:-1.05-diff()*.05,hp:2,cool:60,pts:300});flyT=420-diff()*30+rnd()*300;}
-  updPlayer();updEnemies();updBoss();
+  aPress=aP;updPlayer();updEnemies();updBoss();
   // player bullets
   for(const b of bul){b.x+=b.vx;b.y+=b.vy;b.t++;
     if(b.x<camX-8||b.x>camX+W+8||b.y<-8||b.y>H+8){b.gone=1;continue;}
@@ -862,18 +854,18 @@ function render(){
     ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(0,34,W,60);
     text('IRON',W/2,40,'#f8b800',4,true,'#a81000');text('JUNGLE',W/2,64,'#fcfcfc',4,true,'#a81000');
     text('8-BIT RUN & GUN',W/2,92,'#3cbcfc',1,true);
-    if((frame>>5)%2)text('PRESS START',W/2,120,'#fcfcfc',2,true);
+    if((frame>>5)%2)text('PRESS JUMP',W/2,120,'#fcfcfc',2,true);
     text('HI '+String(G.hi).padStart(7,'0'),W/2,146,'#bcbcbc',1,true);
-    text('A JUMP   B FIRE   DOWN+A DROP',W/2,160,'#f8b800',1,true);
+    text('MOVE TO SHOOT   A JUMP   DOWN+A DROP',W/2,160,'#f8b800',1,true);
     return;}
   drawHUD();
   if(banner>0&&state==='play'){ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(0,70,W,36);
     text('STAGE '+(G.stage+1),W/2,76,'#fcfcfc',2,true);text(TH.name,W/2,94,'#f8b800',1,true);}
   if(bossOn&&boss&&!boss.dead&&LV.bossBanner===undefined){LV.bossBanner=90;}
   if(LV.bossBanner>0&&state==='play'){LV.bossBanner--;if((frame>>3)%2)text('WARNING',W/2,60,'#f83800',2,true);}
-  if(state==='pause'){ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,W,H);text('PAUSE',W/2,86,'#fcfcfc',2,true);}
+  if(state==='pause'){ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,W,H);text('PAUSE',W/2,80,'#fcfcfc',2,true);text('PRESS JUMP',W/2,100,'#f8b800',1,true);}
   if(state==='over'){ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,0,W,H);text('GAME OVER',W/2,76,'#f83800',2,true);
-    if(stT>40&&(frame>>4)%2)text('START TO CONTINUE',W/2,104,'#fcfcfc',1,true);}
+    if(stT>40&&(frame>>4)%2)text('JUMP TO CONTINUE',W/2,104,'#fcfcfc',1,true);}
   if(state==='clear'){ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(0,70,W,40);text('STAGE CLEAR!',W/2,78,'#f8b800',2,true);text('BONUS 10000',W/2,98,'#fcfcfc',1,true);}
 }
 
