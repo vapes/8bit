@@ -1265,9 +1265,10 @@ function battleTap(px,py){
 /* ---------------- UI primitives ---------------- */
 let HIT=[],DLG=[],OV=null,TOASTS=[],scene='title',TIME=0,mouse={x:-1,y:-1,in:false},PRESS=null;
 let camX=0,camY=0,phase='player',SEL=null,INFO=null,townCur=null,slotSel=null,heroSlotSel=-1;
-function T(s,x,y,c,sz,al,sh){sz=sz||5;ctx.font=sz+'px '+FONT;ctx.textAlign=al||'left';ctx.textBaseline='top';
+function FSZ(sz){sz=sz||5;return PORT()&&sz<7?Math.min(7,sz*1.25):sz;}
+function T(s,x,y,c,sz,al,sh){sz=FSZ(sz);ctx.font=sz+'px '+FONT;ctx.textAlign=al||'left';ctx.textBaseline='top';
   if(sh!==0){ctx.fillStyle='rgba(0,0,0,.85)';ctx.fillText(s,x+sz*0.13,y+sz*0.13);}ctx.fillStyle=c||'#f4f0e0';ctx.fillText(s,x,y);}
-function tw(s,sz){ctx.font=(sz||5)+'px '+FONT;return ctx.measureText(s).width;}
+function tw(s,sz){ctx.font=FSZ(sz)+'px '+FONT;return ctx.measureText(s).width;}
 function wrap(s,w,sz){const out=[];for(const para of String(s).split('\n')){let line='';for(const wd of para.split(' ')){const t=line?line+' '+wd:wd;if(tw(t,sz)>w&&line){out.push(line);line=wd;}else line=t;}out.push(line);}return out;}
 function grain(x,y,w,h,c1,c2){const hp=K>=2?0.5:1;for(let yy=1;yy<h;yy+=2){const r=hash2(Math.floor(y+yy),Math.floor(x),7);ctx.fillStyle=r<0.5?c1:c2;
     let xx=x+Math.floor(hash2(Math.floor(y+yy),3,9)*8);while(xx<x+w){const L=4+Math.floor(hash2(Math.floor(xx),Math.floor(y+yy),11)*14);ctx.fillRect(xx,y+yy,Math.min(L,x+w-xx),hp);xx+=L+3+Math.floor(hash2(Math.floor(xx),Math.floor(y+yy),12)*10);}}}
@@ -1292,7 +1293,7 @@ function frame(x,y,w,h,kind){
 }
 function btn(x,y,w,h,label,fn,o){o=o||{};const dis=!!o.dis;const pr=PRESS&&PRESS.x===x&&PRESS.y===y;
   frame(x,y,w,h,dis?'btnD':pr?'btnP':o.sel?'sel':'btn');
-  const sz=o.sz||5;T(label,x+w/2,y+Math.round((h-sz)/2)+(pr?1:0),dis?'#8a8080':(o.c||'#f8e8c0'),sz,'center');
+  let sz=o.sz||5;while(sz>3&&tw(label,sz)>w-3)sz--;T(label,x+w/2,y+Math.round((h-FSZ(sz))/2)+(pr?1:0),dis?'#8a8080':(o.c||'#f8e8c0'),sz,'center');
   HIT.push({x,y,w,h,fn:dis?(o.why?()=>toast(o.why):null):fn});}
 function region(x,y,w,h,fn){HIT.push({x,y,w,h,fn});}
 function icon(n,x,y){dspr(n,undefined,x,y);}
@@ -1308,7 +1309,7 @@ function drawDialog(){
     tot=(sz+4)+10+L.length*(sz+5)+10+rows*(bh+5);if(tot<=H-2*pad-8)break;}
   frame(0,0,W,H);
   let y=Math.max(pad,Math.floor((H-tot)/2));
-  T(d.title,W/2,y,'#f8d850',sz+4,'center');y+=sz+4+10;
+  {let ts=sz+4;while(ts>5&&tw(d.title,ts)>w)ts--;T(d.title,W/2,y+Math.floor((sz+4-ts)/2),'#f8d850',ts,'center');}y+=sz+4+10;
   L.forEach(l=>{T(l,W/2,y,'#f4f0e0',sz,'center');y+=sz+5;});y+=10;
   const bw=cols===1?Math.min(w,Math.max(...d.buttons.map(b=>tw(b.l,sz)))+40):Math.floor((w-(cols-1)*6)/cols);
   const bx0=Math.floor((W-(cols*bw+(cols-1)*6))/2);
@@ -1567,7 +1568,7 @@ function drawHero(){
   st.forEach(([ic,n,v],i)=>{const sx=sx0+i*sdx;icon(ic,sx,sy0);T(String(v),sx+10,sy0+1,'#fff',5);T(n,sx,sy0+10,'#a09080',tw(n,5)>sdx-2?4:5);});
   let cy=P?y+74:y+48;
   icon('ic_mana',8,cy);T('Мана '+h.mana+'/'+hManaMax(h),18,cy+1,'#90c0f8',5);
-  const mpx=P?Math.floor(W/2)+4:110;icon('ic_mp',mpx,cy);T('Ход '+h.mp+'/'+hMpMax(h),mpx+10,cy+1,'#e0c060',5);cy+=12;
+  const ms='Ход '+h.mp+'/'+hMpMax(h);let msz=5;const mpx=P?Math.min(Math.floor(W/2)+4,W-14-tw(ms,5)):110;if(P)while(msz>3&&mpx+10+tw(ms,msz)>W-4)msz--;icon('ic_mp',mpx,cy);T(ms,mpx+10,cy+1,'#e0c060',msz);cy+=12;
   const fs=P?5:5;
   T('Заклинания:',8,cy,'#c8a070',5);cy+=8;
   for(const l of wrap(h.spells.map(s=>SPL[s].n+' ('+SPL[s].m+')').join(', ')||'—',W-16,P?5:4).slice(0,P?4:2)){T(l,8,cy,'#e0e0f0',P?5:4);cy+=P?8:7;}
@@ -1798,8 +1799,8 @@ let BASE={W:320,H:180,K:1,port:false};
 function resize(){
   const dpr=window.devicePixelRatio||1,iw=innerWidth,ih=innerHeight;
   const port=ih>iw;
-  if(port){const px=Math.min(iw*dpr/200,ih*dpr/340);K=Math.max(1,Math.floor(px));if(px<1)K=px;
-    W=Math.min(260,Math.floor(iw*dpr/K));H=Math.min(620,Math.floor(ih*dpr/K));W=Math.max(W,200);H=Math.max(H,340);}
+  if(port){const px=Math.min(iw*dpr/180,ih*dpr/320);K=Math.max(1,Math.floor(px));if(px<1)K=px;
+    W=Math.min(240,Math.floor(iw*dpr/K));H=Math.min(560,Math.floor(ih*dpr/K));W=Math.max(W,180);H=Math.max(H,320);}
   else{const px=Math.min(iw*dpr/320,ih*dpr/180);K=Math.max(1,Math.floor(px));if(px<1)K=px;
     W=Math.min(420,Math.floor(iw*dpr/K));H=Math.min(236,Math.floor(ih*dpr/K));W=Math.max(W,320);H=Math.max(H,180);}
   BASE={W,H,K,port};
