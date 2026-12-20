@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <title>Iron Jungle — 8-bit run &amp; gun</title>
+<meta name="claude:search" content="An original 8-bit side-scrolling run-and-gun shooter played in landscape on a phone. The 4:3 pixel-art game screen sits in the middle with a touch D-pad on the left and A/B jump and fire buttons on the right. Multi-layer parallax jungle, night city and snow backgrounds, chiptune music, weapon capsules and a fortress boss at the end of each stage.">
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
@@ -463,7 +464,7 @@ function layout(){
 addEventListener('resize',layout);addEventListener('orientationchange',()=>setTimeout(layout,200));layout();
 
 /* ---------------- level ---------------- */
-let LV,P=null,camX=0,bul,ebul,ens,fx,pick,frame=0,state='title',stT=0,shake=0,banner=0,G={stage:0,score:0,lives:3,hi:+(localStorage.ijHi||0),next1up:20000};
+let LV,P=null,camX=0,bul,ebul,ens,fx,pick,frame=0,state='title',stT=0,shake=0,banner=0,G={stage:0,score:0,lives:3,hi:(()=>{try{return+(localStorage.ijHi||0)}catch(_){return 0}})(),next1up:20000};
 let runT=0,flyT=0,bossOn=false,boss=null;
 function buildLevel(n){
   const R=mulberry(1234+n*7919);
