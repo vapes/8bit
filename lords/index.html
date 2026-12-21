@@ -1030,14 +1030,15 @@ function aiTurn(done){
   const step=()=>{if(!h.alive||G.over||++it>6||h.mp<80){done();return;}
     const dj=dijkstra(h),my=armyVal(h.army,h);let best=null,bs=0;
     const P=G.heroes[0];
-    const consider=(x,y,v)=>{const d=dj.dist[idx(x,y)];if(!isFinite(d)||v<=0)return;const s=v/(1+d/450);if(s>bs){bs=s;best=[x,y];}};
+    const consider=(x,y,v,mon)=>{const d=dj.dist[idx(x,y)];if(!isFinite(d)||v<=0)return;
+      {let gv=0;for(const g of guardsOf(x,y))if(g!==mon)gv+=g.n*U[g.u].cost;if(mon)gv+=mon.n*U[mon.u].cost;if(gv&&my<gv*2.2)return;}const s=v/(1+d/450);if(s>bs){bs=s;best=[x,y];}};
     for(const o of G.objs){if(o.gone)continue;
       if(o.t==='res')consider(o.x,o.y,o.k==='gold'?o.n:o.n*120);
       else if(o.t==='chest')consider(o.x,o.y,1200);
       else if(o.t==='art')consider(o.x,o.y,2500);
       else if(o.t==='mine'&&o.owner!==1)consider(o.x,o.y,o.k==='gold'?4500:2200);
       else if(o.t==='shrine'&&!h.spells.includes(o.s))consider(o.x,o.y,1500);
-      else if(o.t==='mon'){const mv=o.n*U[o.u].cost;if(my>mv*2.2)consider(o.x,o.y,Math.min(3000,mv*0.4));}
+      else if(o.t==='mon'){const mv=o.n*U[o.u].cost;consider(o.x,o.y,Math.min(3000,mv*0.4),o);}
       else if(o.t==='town'){
         if(o.owner===1){const gv=armyVal(o.gar,null);if(gv>my*0.25||(gv>0&&G.day%7<2))consider(o.x,o.y,gv*0.9+500);
           if(P.alive&&Math.hypot(P.x-o.x,P.y-o.y)<10&&armyVal(P.army,P)>my*0.9)consider(o.x,o.y,9000);}
@@ -1815,6 +1816,9 @@ addEventListener('resize',resize);document.addEventListener('fullscreenchange',r
 /* ---------------- main loop ---------------- */
 let last=performance.now();
 function frameLoop(now){
+  requestAnimationFrame(frameLoop);try{frameBody(now);}catch(err){console.error(err);}
+}
+function frameBody(now){
   const dt=Math.min(0.05,(now-last)/1000);last=now;TIME+=dt;
   if(scene==='battle'&&BASE.port){const kb=Math.min(cv.width/156,cv.height/335);W=Math.floor(cv.width/kb);H=Math.floor(cv.height/kb);K=kb;}else{W=BASE.W;H=BASE.H;K=BASE.K;}
   ctx.setTransform(K,0,0,K,0,0);ctx.imageSmoothingEnabled=false;
@@ -1826,12 +1830,11 @@ function frameLoop(now){
     if(MV&&MV.h.owner===0){const h=MV.h;const[px,py]=heroPos(h);const tx=px+8-CW()/2,ty=py+8-CH()/2;camX+=(tx-camX)*Math.min(1,dt*6);camY+=(ty-camY)*Math.min(1,dt*6);clampCam();}
     if(scene==='map'){if(KEYS.ArrowLeft)camX-=200*dt;if(KEYS.ArrowRight)camX+=200*dt;if(KEYS.ArrowUp)camY-=200*dt;if(KEYS.ArrowDown)camY+=200*dt;if(KEYS.ArrowLeft||KEYS.ArrowRight||KEYS.ArrowUp||KEYS.ArrowDown)clampCam();
       drawMap(dt);drawTop();drawPanel();drawToasts(dt);}
-    else drawTown();
+    else if(scene==='town'&&townCur)drawTown();
     if(OV==='hero')drawHero();else if(OV==='menu')drawMenu();
   }
   else if(scene==='battle'&&B){if(!DLG.length)battleUpdate(dt);drawBattle(dt);}
   drawDialog();
-  requestAnimationFrame(frameLoop);
 }
 function boot(){
   // background for title
