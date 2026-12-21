@@ -1247,6 +1247,38 @@ function aiHero(h,claimed,main,done){
 const GUILDSP={guild:['heal','haste'],guild2:['stone','slow'],guild3:['light','bless']};
 function guildSpells(h,t){let n=0;for(const g in GUILDSP){if(!t.b[g])continue;if(g==='guild3'&&!skLv(h,'wis'))continue;for(const s of GUILDSP[g])if(!h.spells.includes(s)){h.spells.push(s);n++;}}
   if(n&&h.owner===0)toast(h.name+' изучил новые заклинания: '+n);}
+
+/* ---------------- hero skills ---------------- */
+const SKILL={
+ off:{n:'Нападение',d:l=>'+'+15*l+'% урона в ближнем бою'},
+ arc:{n:'Стрельба',d:l=>'+'+15*l+'% урона стрелков'},
+ arm:{n:'Броня',d:l=>'−'+10*l+'% получаемого урона'},
+ log:{n:'Логистика',d:l=>'+'+150*l+' очков хода'},
+ sct:{n:'Разведка',d:l=>'+'+l+' к обзору'},
+ est:{n:'Казна',d:l=>'+'+250*l+' золота в день'},
+ wis:{n:'Мудрость',d:l=>'+'+25*l+'% маны, магия III круга'},
+ sor:{n:'Чародейство',d:l=>'+'+20*l+'% силы заклинаний'},
+ lrn:{n:'Обучение',d:l=>'+'+5*l+'% опыта'}};
+const ROMAN=['','I','II','III'];
+function skillStr(h){const k=Object.keys(h.skills||{});return k.length?k.map(s=>SKILL[s].n+' '+ROMAN[h.skills[s]]).join(', '):'—';}
+function skillOffers(h){h.skills=h.skills||{};const have=Object.keys(h.skills),up=have.filter(k=>h.skills[k]<3),nw=have.length<6?Object.keys(SKILL).filter(k=>!h.skills[k]):[];
+  const out=[];const pool=[...up,...nw];
+  // one upgrade (if any) + one new, otherwise two random
+  if(up.length&&nw.length){out.push(pick(up),pick(nw));}
+  else{while(out.length<2&&pool.length){const i=Math.floor(R()*pool.length);out.push(pool.splice(i,1)[0]);}}
+  return out;}
+function levelUpChoice(h,done){
+  const keys=['att','def','pow','kno'],nm={att:'Атака',def:'Защита',pow:'Сила',kno:'Знание'};
+  const w=h.fac?[4,3,1.5,1.5]:[3,3,2,2];let r=R()*w.reduce((a,b)=>a+b),st='att';for(let i=0;i<4;i++){r-=w[i];if(r<=0){st=keys[i];break;}}
+  h[st]++;if(st==='kno')h.mana+=10;
+  const offs=skillOffers(h);
+  const learn=k=>{h.skills[k]=(h.skills[k]||0)+1;if(k==='log')h.mp+=150;if(k==='wis')h.mana=Math.min(hManaMax(h),h.mana+5);done();};
+  if(h.owner!==0){if(offs.length)learn(pick(offs));else done();return;}
+  sfx('win');
+  if(!offs.length){dialog('Новый уровень: '+h.lvl+'!',[h.name+': +1 '+nm[st]+'.'],[{l:'OK',f:done}]);return;}
+  const nmL=k=>SKILL[k].n+' '+ROMAN[(h.skills[k]||0)+1];
+  dialog('Новый уровень: '+h.lvl+'!',[h.name+': +1 '+nm[st]+'.','Выберите навык:'].concat(offs.map(k=>nmL(k)+' — '+SKILL[k].d((h.skills[k]||0)+1))),offs.map(k=>({l:nmL(k),f:()=>learn(k)})));
+}
 /* ---------------- tactical battle ---------------- */
 const BC=11,BR=7,HW=24,RH=18;
 let B=null;
@@ -1798,6 +1830,8 @@ function drawHero(){
   icon('ic_mana',8,cy);T('Мана '+h.mana+'/'+hManaMax(h),18,cy+1,'#90c0f8',5);
   const ms='Ход '+h.mp+'/'+hMpMax(h);let msz=5;const mpx=P?Math.min(Math.floor(W/2)+4,W-14-tw(ms,5)):110;if(P)while(msz>3&&mpx+10+tw(ms,msz)>W-4)msz--;icon('ic_mp',mpx,cy);T(ms,mpx+10,cy+1,'#e0c060',msz);cy+=12;
   const fs=P?5:5;
+  T('Навыки:',8,cy,'#c8a070',5);cy+=8;
+  for(const l of wrap(skillStr(h),W-16,P?5:4).slice(0,P?3:2)){T(l,8,cy,'#f0e0b0',P?5:4);cy+=P?8:7;}cy+=3;
   T('Заклинания:',8,cy,'#c8a070',5);cy+=8;
   for(const l of wrap(h.spells.map(s=>SPL[s].n+' ('+SPL[s].m+')').join(', ')||'—',W-16,P?5:4).slice(0,P?4:2)){T(l,8,cy,'#e0e0f0',P?5:4);cy+=P?8:7;}
   cy+=3;T('Артефакты:',8,cy,'#c8a070',5);cy+=8;
