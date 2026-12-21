@@ -747,7 +747,7 @@ const SAVEK='pixelLordsSave2';
 const PLN=['Синие','Красные','Зелёные','Фиолетовые'];
 const PLG=['синих','красных','зелёных','фиолетовых'];
 const SIZES=[{n:'Малая',w:40,h:32,maxAi:2},{n:'Средняя',w:56,h:44,maxAi:3},{n:'Большая',w:72,h:56,maxAi:3}];
-const DIFF=[{n:'Лёгкая',bonus:[0,0,0],peace:14,start:[1000,0,0]},{n:'Нормальная',bonus:[400,1,1],peace:7,start:[0,0,0]},{n:'Сложная',bonus:[900,2,2],peace:4,start:[-1000,-5,-5]}];
+const DIFF=[{n:'Лёгкая',bonus:[0,0,0],peace:14,start:[-1000,0,0]},{n:'Нормальная',bonus:[400,1,1],peace:7,start:[0,0,0]},{n:'Сложная',bonus:[900,2,2],peace:4,start:[1000,5,5]}];
 const HNAMES=[['Сэр Альдрик','Леди Мирра','Сэр Бранд','Дама Элис','Сэр Корвин','Леди Ивет','Сэр Томас','Дама Роуз','Сэр Гаррет'],
   ['Гром-Каан','Урза','Мог-Тар','Шака','Краг','Зул-Гар','Ворна','Бруг','Гхаш']];
 const TNAMES=[['Светлый Дол','Златоград','Белый Брод','Высокий Шпиль','Озёрск','Ясная Гавань','Звонград','Тихая Пристань'],
@@ -1084,7 +1084,7 @@ function visit(h,done){
     dialog('Сундук с сокровищами',['Вы нашли старый сундук. Что взять?'],[
       {l:g+' золота',f:()=>{G.res[0][0]+=g;done();}},
       {l:e+' опыта',f:()=>{gainExp(h,e,done);}}]);return;}
-  if(o.t==='art'){o.gone=1;rebuildOcc();h.arts.push(o.a);if(me){sfx('win');dialog('Артефакт!',[ART[o.a].n,ART[o.a].txt],[{l:'Отлично',f:done}]);}else done();return;}
+  if(o.t==='art'){o.gone=1;rebuildOcc();h.arts.push(o.a);if(G.camp&&me&&o.a==='crown'){G.camp.got=1;checkEnd();}if(me){sfx('win');dialog('Артефакт!',[ART[o.a].n,ART[o.a].txt],[{l:'Отлично',f:done}]);}else done();return;}
   if(o.t==='shrine'){if(!h.spells.includes(o.s)){h.spells.push(o.s);if(me){sfx('magic');dialog('Святилище',['Вы изучили заклинание:',SPL[o.s].n,SPL[o.s].desc],[{l:'OK',f:done}]);return;}}
     else if(me){toast('Заклинание уже изучено');}
     done();return;}
@@ -1162,7 +1162,7 @@ function checkEnd(){
   if(G.over)return;
   checkPlayers();
   if(G.pl[0].out)G.over=2;
-  else if(!aiOwners().length)G.over=1;
+  else if(!aiOwners().length||(typeof campGoalMet==='function'&&campGoalMet()))G.over=1;
   if(G.over){try{localStorage.removeItem(SAVEK);}catch(e){}
     setTimeout(()=>{if(typeof onGameOver==='function'&&onGameOver(G.over))return;
       if(G.over===1){sfx('win');dialog('ПОБЕДА!',['Все враждебные лорды повержены. Земли празднуют!','Дней прошло: '+G.day],[{l:'В главное меню',f:()=>{scene='title';}}]);}
@@ -2020,10 +2020,12 @@ function drawTitle(){
     T('ВЛАДЫКИ',cx,14,'#f8d850',14,'center');T('ПИКСЕЛЕЙ',cx,30,'#f08c30',10,'center');
     T('пошаговая стратегия',cx,44,'#c8c0b0',5,'center');y=112;}
   const bw=P?Math.min(150,W-40):110,bh=P?20:15,bx=Math.floor(cx-bw/2),st=bh+(P?5:3),bs=P?6:5;
+  {const nb=hasSave()?4:3;if(!P)y=Math.min(y,H-12-nb*st);}
   if(hasSave()){btn(bx,y,bw,bh,'Продолжить',()=>{loadGame();},{sz:bs});y+=st;}
   btn(bx,y,bw,bh,'Новая игра',()=>{setupGame();},{sz:bs});y+=st;
+  btn(bx,y,bw,bh,'Кампания',()=>{campMenu();},{sz:bs});y+=st;
   btn(bx,y,bw,bh,'Как играть',()=>help(),{sz:bs});
-  T('v1.1 · мышь или тач',W-4,H-8,'#6a6070',4,'right');
+  T('v2.0 · мышь или тач',W-4,H-8,'#6a6070',4,'right');
   fsBtn(W-20,4,16,14);
 }
 
@@ -2117,9 +2119,43 @@ function startScene(){rebuildOcc();buildTerrain();miniDirty=true;revealAll();pha
 function loadGame(){try{G=JSON.parse(localStorage.getItem(SAVEK));MW=G.mw;MH=G.mh;G.towns=G.objs.filter(o=>o.t==='town');startScene();toast('Игра загружена. День '+G.day);}catch(e){toast('Не удалось загрузить');}}
 let LASTOPT={size:0,ais:1,diff:1,fac:0};try{Object.assign(LASTOPT,JSON.parse(localStorage.getItem('pixelLordsOpt')||'{}'));}catch(_){}
 function newGame(opt){opt=opt||LASTOPT;try{localStorage.setItem('pixelLordsOpt',JSON.stringify(opt));}catch(_){}
-  genMap((Math.random()*1e9)|0,opt);startScene();
+  genMap((Math.random()*1e9)|0,opt);G.heroes[0].main=1;startScene();
   const me=curHero(),n=aiOwners().length,tn=myTowns(0)[0];
   dialog('Владыки Пикселей',[me.name+', вы правите замком «'+tn.name+'».',n===1?'Соседний лорд собирает армию. Он не нападёт первые '+DIFF[opt.diff].peace+' дн., но потом — берегитесь.':'Ещё '+n+' лорда делят эти земли и воюют со всеми. Первые '+DIFF[opt.diff].peace+' дн. они не нападают.','Захватывайте шахты и нейтральные замки, нанимайте героев. Победит последний лорд!'],[{l:'В путь!'},{l:'Как играть',f:help}]);saveGame();}
+/* ---------------- campaign ---------------- */
+const CAMP=[
+ {n:'Первые шаги',seed:1101,opt:{size:0,ais:1,diff:0,fac:0},goal:{k:'elim'},
+  intro:['Глава 1. Вождь орды разоряет пограничье.','Освойтесь: захватите шахты, отстройте замок и разбейте единственного соседа.']},
+ {n:'Две короны',seed:2207,opt:{size:0,ais:2,diff:1,fac:0},goal:{k:'towns',n:4},
+  intro:['Глава 2. Два вождя делят долину.','Цель: владейте четырьмя замками одновременно (или победите всех).']},
+ {n:'Перекрёсток',seed:3313,opt:{size:1,ais:2,diff:1,fac:0},goal:{k:'elim'},
+  intro:['Глава 3. Королевство расширяется на юг.','Через долину идут торговые пути — завоюйте её целиком.']},
+ {n:'Корона власти',seed:4421,opt:{size:1,ais:3,diff:1,fac:0},goal:{k:'art',a:'crown'},
+  intro:['Глава 4. Где-то здесь спрятана древняя Корона власти.','Цель: найдите Корону (её стережёт дракон) или победите всех лордов.']},
+ {n:'Владыка Пикселей',seed:5531,opt:{size:2,ais:3,diff:2,fac:0},goal:{k:'elim'},
+  intro:['Глава 5. Последняя битва за все земли.','Три сильнейших лорда объединились против вас. Победите их всех!']}];
+function campLoad(){try{return JSON.parse(localStorage.getItem('pixelLordsCamp'))||{done:0,hero:null};}catch(_){return{done:0,hero:null};}}
+function campSave(c){try{localStorage.setItem('pixelLordsCamp',JSON.stringify(c));}catch(_){}}
+const CARRY=['name','fac','att','def','pow','kno','lvl','exp','skills','spells','arts'];
+function campMenu(){const c=campLoad();
+  dialog('Кампания',['Пять глав подряд. Ваш главный герой переходит из главы в главу со всеми уровнями, навыками, заклинаниями и артефактами.',c.hero?'Герой: '+c.hero.name+', ур. '+c.hero.lvl:''].filter(Boolean),
+    CAMP.map((m,i)=>({l:(i+1)+'. '+m.n+(i<c.done?' ✓':''),dis:i>c.done,f:()=>campStart(i)})).concat(c.done?[{l:'Сбросить прогресс',f:()=>dialog('Сбросить кампанию?',['Прогресс и герой будут удалены.'],[{l:'Да',f:()=>{campSave({done:0,hero:null});campMenu();}},{l:'Нет',f:campMenu}])}]:[]).concat([{l:'Назад'}]));}
+function campStart(i){const m=CAMP[i],c=campLoad();
+  const keep=Math.random;Math.random=mulberry(m.seed*7);genMap(m.seed,m.opt);Math.random=keep;
+  G.camp={i,goal:m.goal};const h=G.heroes[0];h.main=1;
+  if(i>0&&c.hero){for(const k of CARRY)if(c.hero[k]!==undefined)h[k]=JSON.parse(JSON.stringify(c.hero[k]));h.mana=hManaMax(h);h.mp=hMpMax(h);}
+  startScene();dialog('Глава '+(i+1)+': '+m.n,m.intro,[{l:'В бой!'}]);saveGame();}
+function campGoalMet(){const g=G.camp&&G.camp.goal;if(!g)return false;
+  if(g.k==='towns')return myTowns(0).length>=g.n;
+  if(g.k==='art')return!!G.camp.got;return false;}
+function onGameOver(over){if(!G.camp)return false;const i=G.camp.i,c=campLoad();
+  if(over===1){const hs=G.heroes.filter(h=>h.owner===0&&h.alive);const h=hs.find(q=>q.main)||hs.sort((a,b)=>b.lvl-a.lvl)[0];
+    if(h){const d={};for(const k of CARRY)d[k]=h[k];c.hero=d;}c.done=Math.max(c.done,i+1);campSave(c);sfx('win');
+    const last=i>=CAMP.length-1;
+    dialog(last?'КАМПАНИЯ ПРОЙДЕНА!':'Глава '+(i+1)+' пройдена!',[last?'Все земли признали вас Владыкой Пикселей!':'Отличная работа!',h?h.name+' (ур. '+h.lvl+') продолжит поход.':'','Дней: '+G.day].filter(Boolean),
+      (last?[]:[{l:'Следующая глава',f:()=>campStart(i+1)}]).concat([{l:'В главное меню',f:()=>{scene='title';}}]));}
+  else{sfx('lose');dialog('ПОРАЖЕНИЕ',['Глава '+(i+1)+' проиграна.','Попробуйте ещё раз — герой сохранил силы с прошлой главы.'],[{l:'Заново',f:()=>campStart(i)},{l:'В главное меню',f:()=>{scene='title';}}]);}
+  return true;}
 function setupGame(){const o=Object.assign({},LASTOPT);
   const fin=()=>newGame(o);
   const fac=()=>dialog('Ваша фракция',['Королевство — крепкая пехота, рыцари и монахи.','Орда — быстрые волки, орки и тролли.'],[
