@@ -709,7 +709,12 @@ const DWREQ=[[],['d0'],['d0'],['d1'],['d2']];
 const BLD={
  hall2:{n:'Магистрат',cost:[2500,5,5],req:[],desc:'+500 золота в день'},
  hall3:{n:'Капитолий',cost:[5000,10,10],req:['hall2'],desc:'+1000 золота в день'},
- guild:{n:'Гильдия магов',cost:[1500,5,5],req:[],desc:'Книга заклинаний, мана'},
+ fort:{n:'Форт',cost:[1000,10,5],req:[],desc:'Стены: +2 к защите гарнизона'},
+ citadel:{n:'Цитадель',cost:[2500,5,10],req:['fort'],desc:'+4 к защите, прирост ×1,5'},
+ castle:{n:'Крепость',cost:[5000,10,15],req:['citadel','hall2'],desc:'+6 к защите, прирост ×2'},
+ guild:{n:'Гильдия магов',cost:[1500,5,5],req:[],desc:'Исцеление, Ускорение'},
+ guild2:{n:'Гильдия магов II',cost:[2000,5,5],req:['guild'],desc:'Каменная кожа, Замедление'},
+ guild3:{n:'Гильдия магов III',cost:[3000,10,10],req:['guild2'],desc:'Молния, Благословение (нужна Мудрость)'},
  market:{n:'Рынок',cost:[800,5,0],req:[],desc:'Обмен ресурсов'}
 };
 const SPL={
@@ -717,7 +722,9 @@ const SPL={
  heal: {n:'Исцеление',      m:6, tgt:0,desc:'Лечит и поднимает павших'},
  haste:{n:'Ускорение',      m:6, tgt:0,desc:'+3 к скорости отряда'},
  stone:{n:'Каменная кожа',  m:5, tgt:0,desc:'+6 к защите отряда'},
- light:{n:'Молния',         m:10,tgt:1,desc:'Урон 25×Сила'}
+ light:{n:'Молния',         m:10,tgt:1,desc:'Урон 25×Сила'},
+ slow: {n:'Замедление',     m:6, tgt:1,desc:'−3 к скорости врага'},
+ bless:{n:'Благословение',  m:7, tgt:0,desc:'Отряд всегда бьёт максимально'}
 };
 const ART={
  sword:{n:'Меч доблести',a:2,txt:'+2 Атака'},
@@ -1173,10 +1180,13 @@ function hireHero(o,t){
 let AIO=-1; // owner currently thinking
 function aiTown(t){
   const res=G.res[t.owner];
-  const order=typeof AI_BUILD!=='undefined'?AI_BUILD:['d1','d2','hall2','d3','guild','d4','hall3'];
+  const order=['d1','fort','d2','hall2','d3','guild','citadel','d4','hall3','guild2','castle','guild3'];
+  // trade surplus gold for wood/ore
+  for(const k of[1,2])while(res[k]<12&&res[0]>7000){res[0]-=1500;res[k]+=5;}
   if(!t.built)for(const b of order){if(t.b[b])continue;const c=bCost(b),rq=bReq(b);
     if(!rq.every(r=>t.b[r]))continue;
-    if(res[0]>=c[0]&&res[1]>=c[1]&&res[2]>=c[2]){for(let k=0;k<3;k++)res[k]-=c[k];t.b[b]=1;t.built=1;if(b[0]==='d'){const k=+b[1];t.av[k]+=U[FAC[t.fac].units[k]].gr;}}break;}
+    if(res[0]>=c[0]&&res[1]>=c[1]&&res[2]>=c[2]){for(let k=0;k<3;k++)res[k]-=c[k];t.b[b]=1;t.built=1;if(b[0]==='d'){const k=+b[1];t.av[k]+=U[FAC[t.fac].units[k]].gr;}break;}
+    if(res[0]<c[0])break;}
   for(let k=4;k>=0;k--){const u=FAC[t.fac].units[k];const n=Math.min(t.av[k],Math.floor((res[0]-(k<2?0:0))/U[u].cost));if(n>0&&addUnits(t.gar,u,n)){t.av[k]-=n;res[0]-=n*U[u].cost;}}
 }
 function aiHire(o){
@@ -1233,6 +1243,10 @@ function aiHero(h,claimed,main,done){
   };
   step();
 }
+
+const GUILDSP={guild:['heal','haste'],guild2:['stone','slow'],guild3:['light','bless']};
+function guildSpells(h,t){let n=0;for(const g in GUILDSP){if(!t.b[g])continue;if(g==='guild3'&&!skLv(h,'wis'))continue;for(const s of GUILDSP[g])if(!h.spells.includes(s)){h.spells.push(s);n++;}}
+  if(n&&h.owner===0)toast(h.name+' изучил новые заклинания: '+n);}
 /* ---------------- tactical battle ---------------- */
 const BC=11,BR=7,HW=24,RH=18;
 let B=null;
@@ -1263,7 +1277,7 @@ function runBattle(cfg,cb){
 }
 function alive(b,s){return b.st.filter(x=>x.n>0&&(s===undefined||x.side===s));}
 function hero(b,s){return b.sides[s].hero;}
-function spd(st){return U[st.u].sp+(st.buf.spd||0);}
+function spd(st){return Math.max(1,U[st.u].sp+(st.buf.spd||0));}
 function nextTurn(b){
   if(b.over)return;
   for(const s of[0,1])if(!alive(b,s).length){b.over=true;b.win=1-s;return;}
@@ -1296,10 +1310,12 @@ function reach(b,st){
 function pathOf(R,k){const A=R.all||R;const p=[];while(k>=0){p.unshift([k%BC,(k/BC)|0]);k=A.get(k).p;}return p;}
 function attOf(st,b){return U[st.u].a+hAtt(hero(b,st.side));}
 function defOf(st,b){let d=U[st.u].d+hDef(hero(b,st.side))+(st.buf.def||0)+(b.sides[st.side].sdef||0);if(st.dfd)d=Math.ceil(d*1.3);return d;}
-function dmgRoll(b,a,d,mult,avg){const u=U[a.u];let base;
-  if(avg)base=a.n*(u.mn+u.mx)/2;else if(a.n<=20){base=0;for(let i=0;i<a.n;i++)base+=ri(u.mn,u.mx);}else base=a.n*(u.mn+R()*(u.mx-u.mn));
+function dmgRoll(b,a,d,mult,avg,ranged){const u=U[a.u];let base;
+  if(a.buf.bless)base=a.n*u.mx;else if(avg)base=a.n*(u.mn+u.mx)/2;else if(a.n<=20){base=0;for(let i=0;i<a.n;i++)base+=ri(u.mn,u.mx);}else base=a.n*(u.mn+R()*(u.mx-u.mn));
   const A=attOf(a,b),D=defOf(d,b);const k=A>=D?Math.min(4,1+0.05*(A-D)):Math.max(0.3,1-0.025*(D-A));
-  return Math.max(1,Math.round(base*k*mult));}
+  const ha=hero(b,a.side),hd=hero(b,d.side);
+  const sk=(1+0.15*skLv(ha,ranged?'arc':'off'))*(1-0.1*skLv(hd,'arm'));
+  return Math.max(1,Math.round(base*k*mult*sk));}
 function totalHp(st){return st.n>0?(st.n-1)*U[st.u].hp+st.hp:0;}
 function applyDmg(b,d,dmg,src){
   const before=d.n;let t=totalHp(d)-dmg;if(t<=0){d.n=0;d.hp=0;}else{d.n=Math.ceil(t/U[d.u].hp);d.hp=t-(d.n-1)*U[d.u].hp;}
@@ -1314,7 +1330,7 @@ function doMove(b,st,c,r){const R=reach(b,st),k=hkey(c,r);if(!R.has(k))return fa
 function strike(b,a,d,ranged){
   const half=U[a.u].sh&&!ranged?0.5:1;
   b.ev.push({t:ranged?'shot':'atk',id:a.id,tid:d.id});
-  const dmg=dmgRoll(b,a,d,half);const k=applyDmg(b,d,dmg,a.side);
+  const dmg=dmgRoll(b,a,d,half,false,ranged);const k=applyDmg(b,d,dmg,a.side);
   b.ev.push({t:'txt',s:U[a.u].n+': '+dmg+' урона'+(k?', погибло '+k:'')});
   return k;}
 function act(b,st,A){
@@ -1331,12 +1347,14 @@ function act(b,st,A){
 }
 function castSpell(b,side,sp,tg){
   const h=hero(b,side);if(!h||b.spell[side]||h.mana<SPL[sp].m)return false;
-  h.mana-=SPL[sp].m;b.spell[side]=1;const P=Math.max(1,hPow(h));
+  h.mana-=SPL[sp].m;b.spell[side]=1;const P=Math.max(1,hPow(h))*(1+0.2*skLv(h,'sor'));
   b.ev.push({t:'spell',sp,id:tg.id});
-  if(sp==='bolt'||sp==='light'){const dmg=sp==='bolt'?10+10*P:25*P;const k=applyDmg(b,tg,dmg,side);b.ev.push({t:'txt',s:SPL[sp].n+': '+dmg+' урона'+(k?', погибло '+k:'')});}
+  if(sp==='bolt'||sp==='light'){const dmg=Math.round(sp==='bolt'?10+10*P:25*P);const k=applyDmg(b,tg,dmg,side);b.ev.push({t:'txt',s:SPL[sp].n+': '+dmg+' урона'+(k?', погибло '+k:'')});}
   else if(sp==='heal'){let amt=20+10*P;const mx=tg.n0*U[tg.u].hp;const t=Math.min(mx,totalHp(tg)+amt);tg.n=Math.ceil(t/U[tg.u].hp);tg.hp=t-(tg.n-1)*U[tg.u].hp;b.ev.push({t:'heal',id:tg.id,n:tg.n});b.ev.push({t:'txt',s:'Исцеление: '+U[tg.u].n});}
   else if(sp==='haste'){tg.buf.spd=3;b.ev.push({t:'txt',s:U[tg.u].n+' ускорены'});}
   else if(sp==='stone'){tg.buf.def=6;b.ev.push({t:'txt',s:U[tg.u].n+': каменная кожа'});}
+  else if(sp==='slow'){tg.buf.spd=-3;b.ev.push({t:'txt',s:U[tg.u].n+' замедлены'});}
+  else if(sp==='bless'){tg.buf.bless=1;b.ev.push({t:'txt',s:U[tg.u].n+' благословлены'});}
   for(const s of[0,1])if(!alive(b,s).length){b.over=true;b.win=1-s;}
   return true;}
 
@@ -1347,6 +1365,9 @@ function aiSpell(b,st){
   const P=Math.max(1,hPow(h));let best=null,bv=0;
   for(const sp of h.spells){if(h.mana<SPL[sp].m)continue;
     if(sp==='bolt'||sp==='light'){const dmg=sp==='bolt'?10+10*P:25*P;for(const e of alive(b,1-st.side)){const v=Math.min(dmg,totalHp(e))/U[e.u].hp*U[e.u].cost;if(v>bv){bv=v;best=[sp,e];}}}
+    const sv=x=>x.n*U[x.u].cost;
+    if(sp==='slow'){for(const e of alive(b,1-st.side)){if(e.buf.spd<0)continue;const v=sv(e)*0.12;if(v>bv){bv=v;best=[sp,e];}}}
+    if(sp==='bless'||sp==='stone'||sp==='haste'){const key=sp==='bless'?'bless':sp==='stone'?'def':'spd';for(const f of alive(b,st.side)){if(f.buf[key])continue;const v=sv(f)*(sp==='bless'?(U[f.u].mx>U[f.u].mn+1?0.15:0.05):0.1);if(v>bv){bv=v;best=[sp,f];}}}
     if(sp==='heal'){for(const f of alive(b,st.side)){const lost=f.n0*U[f.u].hp-totalHp(f);const v=Math.min(lost,20+10*P)/U[f.u].hp*U[f.u].cost*0.8;if(v>bv){bv=v;best=[sp,f];}}}
   }
   if(best&&bv>120){castSpell(b,st.side,best[0],best[1]);return true;}return false;}
@@ -1693,16 +1714,17 @@ function drawTown(){
   const cw=P?W-8:Math.floor((W-12)/2),by0=HH+2;
   // buildings
   frame(4,by0,cw,112,'dark');T('Постройки'+(t.built?(P?' (уже строили)':' (сегодня уже строили)'):''),9,by0+4,'#c8a070',5);
-  const ids=['d0','d1','d2','d3','d4','hall2','hall3','guild','market'];
+  const chain=a=>a.find(q=>!t.b[q])||a[a.length-1];
+  const ids=['d0','d1','d2','d3','d4',chain(['hall2','hall3']),chain(['fort','citadel','castle']),chain(['guild','guild2','guild3']),'market'];
   ids.forEach((id,i)=>{const y=by0+13+i*11;const built=!!t.b[id];const req=bReq(id).every(q=>t.b[q]);const c=bCost(id);
-    const nm=bName(t,id),nsz=tw(nm,5)>cw-96?4:5;T(nm,9,y+2+(5-nsz),built?'#a0d070':req?'#f4f0e0':'#807060',nsz);
+    const nm=bName(t,id),nsz=tw(nm,5)>cw-96?4:5;region(4,y,cw-40,11,()=>toast(id[0]==='d'?'Жилище: '+U[FAC[t.fac].units[+id[1]]].n:BLD[id].desc));T(nm,9,y+2+(5-nsz),built?'#a0d070':req?'#f4f0e0':'#807060',nsz);
     if(built){T('✓',cw-2,y+2,'#a0d070',5,'right');return;}
     if(!req){T('нужно: '+bReq(id).map(q=>bName(t,q)).join(', '),cw-2,y+2,'#6a5a50',4,'right');return;}
     const ok=canAfford(c)&&!t.built&&t.owner===0;
     T(costStr(c),cw-36,y+2,canAfford(c)?'#f8e8c0':'#d06050',4,'right');
     btn(cw-32,y,32,10,'Строить',()=>{for(let k=0;k<3;k++)G.res[0][k]-=c[k];t.b[id]=1;t.built=1;sfx('build');
       if(id[0]==='d'){const k=+id[1];t.av[k]+=U[FAC[t.fac].units[k]].gr;}toast(bName(t,id)+' построено!');
-      if(id==='guild'){const h=heroAt(t.x,t.y);if(h&&h.owner===0){h.mana=hManaMax(h);for(const s of['heal','haste'])if(!h.spells.includes(s))h.spells.push(s);}}},
+      if(id.startsWith('guild')){const h=heroAt(t.x,t.y);if(h&&h.owner===0)townSpells(h,t);}},
       {dis:!ok,sz:4,why:t.built?'Одна постройка в день':'Не хватает ресурсов'});});
   // recruit
   const rx=P?4:8+cw,ry=P?by0+114:by0;frame(rx,ry,cw,112,'dark');T('Найм войск',rx+5,ry+4,'#c8a070',5);
@@ -1726,6 +1748,8 @@ function drawTown(){
   if(hh){T(hh.name,hx+2,hy,'#c8a070',5);for(let i=0;i<5;i++){const sx=hx+i*(sw+1),sy=hy+7;drawSlot(sx,sy,sw,22,hh.army[i],slotSel&&slotSel.a===hh.army&&slotSel.i===i,0);region(sx,sy,sw,22,()=>slotTap(hh.army,i,t.gar));}}
   else T('Герой не в замке',hx+2,hy+14,'#6a5a50',4);
   const by=H-17;
+  {const gl=t.b.guild3?3:t.b.guild2?2:t.b.guild?1:0;const st=(siegeDef(t)?'Стены +'+siegeDef(t)+' защ.':'Без стен')+' · прирост ×'+String(growthMul(t)).replace('.',',')+' · магия ур.'+gl;
+    T(st,6,by-10,'#a09070',tw(st,5)>W-12?4:5);}
   fsBtn(W-72,by,16,14);
   btn(W-52,by,48,14,'Выход',()=>{scene='map';townCur=null;slotSel=null;invalidatePath();sfx('click');});
   if(t.b.market)btn(W-104,by,48,14,'Рынок',()=>market());
@@ -1854,7 +1878,7 @@ function drawBattle(dt){
       else if(sc){drawRot(sc,f.x,f.y-8-p*6,0,0.9+p*0.3,p<0.2?p*5:1-(p-0.2)/0.8);}
       else if(f.sp==='bolt'){const y=f.y-40+p*36;ctx.fillStyle='#ff6a28';ctx.fillRect(Math.round(f.x)-3,Math.round(y)-3,6,6);ctx.fillStyle='#f8d850';ctx.fillRect(Math.round(f.x)-2,Math.round(y)-2,4,4);if(p>0.8){ctx.fillStyle='rgba(255,140,40,'+(1-p)*4+')';ctx.fillRect(f.x-10,f.y-12,20,16);}}
       else if(f.sp==='light'){if(p<0.7){ctx.fillStyle='#f8f8ff';let x=f.x;for(let y=f.y-60;y<f.y;y+=4){x+=(hash2(y,Math.floor(TIME*20),3)-0.5)*6;ctx.fillRect(Math.round(x),y,2,4);}}}
-      else{const c=f.sp==='heal'?'#90ff90':f.sp==='haste'?'#f8e870':'#c0c0d0';ctx.fillStyle=c;for(let i=0;i<8;i++){const a=i*0.785+p*4,r=10*(1-p*0.5);ctx.fillRect(Math.round(f.x+Math.cos(a)*r),Math.round(f.y-6+Math.sin(a)*r*0.6-p*8),2,2);}}}
+      else{const c=f.sp==='heal'?'#90ff90':f.sp==='haste'?'#f8e870':f.sp==='slow'?'#80a0ff':f.sp==='bless'?'#fff0b0':'#c0c0d0';ctx.fillStyle=c;for(let i=0;i<8;i++){const a=i*0.785+p*4,r=10*(1-p*0.5);ctx.fillRect(Math.round(f.x+Math.cos(a)*r),Math.round(f.y-6+Math.sin(a)*r*0.6-p*8),2,2);}}}
   }
   // queue strip
   const q=queue(b,Math.min(12,Math.floor((W-24)/20)));const qx=Math.max(2,Math.floor((W-18-q.length*20)/2));
