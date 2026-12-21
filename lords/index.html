@@ -1232,7 +1232,7 @@ function aiHero(h,claimed,main,done){
           for(const f of foes)if(Math.hypot(f.x-ob.x,f.y-ob.y)<10&&armyVal(f.army,f)>my*0.9){consider(ob.x,ob.y,9000);break;}}
         else{if(peace&&ob.owner!==-1)continue;const occ=foes.find(f=>f.x===ob.x&&f.y===ob.y);if(occ)continue;
           if(my>armyVal(ob.gar,null)*(1.4+siegeDef(ob)*0.06))consider(ob.x,ob.y,ob.owner===-1?8000:G.day>10?16000:6000);}}
-      else if(typeof aiValue==='function'){const v=aiValue(h,ob);if(v)consider(ob.x,ob.y,v,ob.t==='bank'?null:undefined);}
+      else if(typeof aiValue==='function'){const v=aiValue(h,ob,my);if(v)consider(ob.x,ob.y,v);}
     }
     if(!peace)for(const f of foes)if(my>armyVal(f.army,f)*1.3)consider(f.x,f.y,f.owner===0?12000:9000);
     if(!best){done();return;}
@@ -1279,6 +1279,70 @@ function levelUpChoice(h,done){
   const nmL=k=>SKILL[k].n+' '+ROMAN[(h.skills[k]||0)+1];
   dialog('Новый уровень: '+h.lvl+'!',[h.name+': +1 '+nm[st]+'.','Выберите навык:'].concat(offs.map(k=>nmL(k)+' — '+SKILL[k].d((h.skills[k]||0)+1))),offs.map(k=>({l:nmL(k),f:()=>learn(k)})));
 }
+
+/* ---------------- extra map objects ---------------- */
+const BANKS=[{n:'Склеп',a:[['skel',[28,40]],['ghost',[5,8]]],gold:[2500,4000],art:0.5},
+  {n:'Логово дракона',a:[['dragon',[1,2]],['orc',[8,12]]],gold:[6000,9000],art:1},
+  {n:'Пещера троллей',a:[['troll',[3,5]],['gob',[30,45]]],gold:[4000,6000],art:0.7}];
+const QUESTS=[[0,10,10],[5000,0,0],[0,15,0],[0,0,15],[2000,5,5],[3000,8,0]];
+function bankArmy(o){const a=[null,null,null,null,null];let i=0;for(const[u,n]of o.g){const k=n>=20?2:1;const per=Math.ceil(n/k);for(let j=0;j<k&&i<5;j++)a[i++]={u,n:j===k-1?n-per*(k-1):per};}return a;}
+function bankVal(o){return o.g.reduce((s,[u,n])=>s+n*U[u].cost,0);}
+function placeExtras(c){
+  const{free,put,guard,tierAt,dB,A,DS}=c;
+  for(let k=0;k<Math.round(4*A);k++){const p=free((x,y)=>dB(x,y)>5);if(!p)break;const t=clamp(tierAt(p[0],p[1]),1,4);const u=FAC[R()<0.5?0:1].units[t-1];
+    const o=put({t:'dwell',x:p[0],y:p[1],u,av:U[u].gr,owner:-1});if(t>=3)guard(o);}
+  for(let k=0;k<Math.round(2*A);k++){const p=free((x,y)=>dB(x,y)>5);if(p)put({t:'mill',x:p[0],y:p[1],k:pick([0,1,2]),last:0});}
+  for(let k=0;k<Math.round(2*A);k++){const p=free((x,y)=>dB(x,y)>4);if(p)put({t:'well',x:p[0],y:p[1]});}
+  for(let k=0;k<Math.round(2*A);k++){const p=free((x,y)=>dB(x,y)>7);if(p)put({t:'lstone',x:p[0],y:p[1],seen:[]});}
+  for(let k=0;k<Math.round(2*A);k++){const p=free((x,y)=>dB(x,y)>9);if(!p)break;const bt=k%BANKS.length===1&&R()<0.5?0:k%BANKS.length,B0=BANKS[bt];
+    put({t:'bank',x:p[0],y:p[1],bt,g:B0.a.map(([u,[a,b]])=>[u,Math.round(ri(a,b)*(0.8+0.2*DS))]),gold:ri(B0.gold[0]/100,B0.gold[1]/100)*100,art:R()<B0.art?pick(Object.keys(ART).filter(a=>a!=='crown')):null,done:0});}
+  for(let k=0;k<Math.max(1,Math.round(1.5*A));k++){const p=free((x,y)=>dB(x,y)>6);if(p)put({t:'hut',x:p[0],y:p[1],need:pick(QUESTS),rew:R()<0.5?'art':'exp',art:pick(Object.keys(ART).filter(a=>a!=='crown')),done:0});}
+  const np=Math.max(1,Math.round(DS*1.2));
+  for(let k=0;k<np;k++){const p1=free((x,y)=>dB(x,y)>6);if(!p1)break;const p2=free((x,y)=>dB(x,y)>6&&Math.hypot(x-p1[0],y-p1[1])>Math.min(MW,MH)*0.5);if(!p2)break;
+    put({t:'portal',x:p1[0],y:p1[1],to:[p2[0],p2[1]],k});put({t:'portal',x:p2[0],y:p2[1],to:[p1[0],p1[1]],k});}
+}
+function weeklyExtras(){for(const o of G.objs)if(o.t==='dwell'&&!o.gone)o.av=Math.min(o.av+U[o.u].gr,U[o.u].gr*3);}
+function hireFrom(h,o){const res=G.res[h.owner];const n=Math.min(o.av,Math.floor(res[0]/U[o.u].cost));if(n<=0)return 0;if(!addUnits(h.army,o.u,n))return -1;o.av-=n;res[0]-=n*U[o.u].cost;return n;}
+function visitExtra(h,o,done){
+  const me=h.owner===0;
+  if(o.t==='dwell'){if(o.owner!==h.owner){o.owner=h.owner;miniDirty=true;if(me)sfx('flag');}
+    if(!me){hireFrom(h,o);done();return true;}
+    const D=U[o.u],n=Math.min(o.av,Math.floor(G.res[0][0]/D.cost));
+    dialog('Жилище: '+D.n,['Готовы присоединиться: '+o.av+'. Цена: '+D.cost+' золота за каждого.','Новые приходят каждую неделю.'],[
+      {l:n>0?'Нанять '+n+' ('+n*D.cost+'з)':'Нанять',dis:n<=0,f:()=>{const r=hireFrom(h,o);if(r<0){toast('Нет места в армии!');sfx('err');}else sfx('coin');done();}},{l:'Уйти',f:done}]);return true;}
+  if(o.t==='mill'){const wk=week();if(o.last===wk){if(me)toast('Мельница пуста — приходите на следующей неделе');done();return true;}
+    o.last=wk;const amt=o.k===0?ri(5,10)*100:ri(3,6);G.res[h.owner][o.k]+=amt;if(me){sfx('coin');toast('Мельница: +'+amt+' '+RESN[o.k]);}done();return true;}
+  if(o.t==='well'){if(h.mana<hManaMax(h)){h.mana=hManaMax(h);if(me){sfx('magic');toast('Колодец восполнил ману');}}else if(me)toast('Мана и так полна');done();return true;}
+  if(o.t==='lstone'){o.seen=o.seen||[];const id=h.name;if(o.seen.includes(id)){if(me)toast('Камень знаний уже изучен');done();return true;}
+    o.seen.push(id);if(me){sfx('magic');toast('Камень знаний: +1000 опыта');}gainExp(h,1000,done);return true;}
+  if(o.t==='portal'){const[x,y]=o.to;if(heroAt(x,y)){if(me)toast('Портал занят с той стороны');done();return true;}
+    h.x=x;h.y=y;if(me){sfx('magic');reveal(x,y,heroVision(h));centerOn(x,y);}done();return true;}
+  if(o.t==='bank'){if(o.done){if(me)toast(BANKS[o.bt].n+' уже разграблен');done();return true;}
+    const B0=BANKS[o.bt];const army=bankArmy(o);
+    const go=()=>runBattle({a:{army:h.army,hero:h,owner:h.owner},d:{army,hero:null,owner:-1},terr:tterAt(h.x,h.y),title:B0.n},(win,exp)=>{
+      if(win){o.done=1;G.res[h.owner][0]+=o.gold;if(o.art)h.arts.push(o.art);miniDirty=true;
+        if(me){sfx('win');dialog(B0.n+' разграблен!',['Добыча: '+o.gold+' золота'+(o.art?' и '+ART[o.art].n+' ('+ART[o.art].txt+')':'')+'.'],[{l:'Отлично',f:()=>gainExp(h,exp,done)}]);}else gainExp(h,exp,done);}
+      else{o.g=o.g.map(([u])=>[u,army.filter(s=>s&&s.u===u).reduce((a,s)=>a+s.n,0)]).filter(([,n])=>n>0);if(!o.g.length)o.done=1;heroDied(h);done();}});
+    if(me)dialog(B0.n,['Здесь хранятся сокровища: '+o.gold+' золота'+(o.art?' и артефакт':'')+'.','Стража: '+o.g.map(([u,n])=>U[u].n+' ('+n+')').join(', ')+'.','Сила: '+strengthWord(bankVal(o),armyVal(h.army,h))],[{l:'Напасть!',f:go},{l:'Уйти',f:done}]);
+    else go();return true;}
+  if(o.t==='hut'){if(o.done){if(me)toast('Провидец ушёл странствовать');done();return true;}
+    const r=G.res[h.owner],can=r[0]>=o.need[0]&&r[1]>=o.need[1]&&r[2]>=o.need[2];
+    const pay=()=>{for(let k=0;k<3;k++)r[k]-=o.need[k];o.done=1;if(o.rew==='art'){h.arts.push(o.art);if(me){sfx('win');toast('Получен артефакт: '+ART[o.art].n);}done();}else{if(me)sfx('win');gainExp(h,4000,done);}};
+    if(!me){if(can)pay();else done();return true;}
+    dialog('Хижина провидца',['«Принеси мне '+needStr(o.need)+' — и получишь '+(o.rew==='art'?ART[o.art].n+' ('+ART[o.art].txt+')':'4000 опыта')+'».'],[
+      {l:'Отдать',dis:!can,f:pay},{l:'Уйти',f:done}]);return true;}
+  return false;
+}
+function aiValue(h,o,my){
+  if(o.t==='dwell')return o.av>0&&G.res[h.owner][0]>=U[o.u].cost*Math.min(o.av,3)?1200+o.av*U[o.u].cost*0.4:o.owner!==h.owner?600:0;
+  if(o.t==='mill')return o.last!==week()?1100:0;
+  if(o.t==='well')return h.spells.length>1&&h.mana<hManaMax(h)*0.4?500:0;
+  if(o.t==='lstone')return(o.seen||[]).includes(h.name)?0:2600;
+  if(o.t==='bank')return!o.done&&my>bankVal(o)*2.2?o.gold+(o.art?2500:0):0;
+  if(o.t==='hut'){const r=G.res[h.owner];return!o.done&&r[0]>=o.need[0]+1500&&r[1]>=o.need[1]&&r[2]>=o.need[2]?2500:0;}
+  return 0;}
+const XNAME={dwell:o=>'Жилище: '+U[o.u].n+(o.owner===0?' (ваше)':''),mill:()=>'Мельница',well:()=>'Колодец',lstone:()=>'Камень знаний',bank:o=>BANKS[o.bt].n+(o.done?' (пуст)':''),hut:()=>'Хижина провидца',portal:()=>'Портал'};
+function needStr(c){const p=[];if(c[0])p.push(c[0]+' золота');if(c[1])p.push(c[1]+' дерева');if(c[2])p.push(c[2]+' руды');return p.join(', ');}
 /* ---------------- tactical battle ---------------- */
 const BC=11,BR=7,HW=24,RH=18;
 let B=null;
@@ -1588,6 +1652,7 @@ function drawMap(dt){
       else if(o.t==='res'){if(!dhiT('res_'+o.k,0,px,py,false,-1))dspr(o.k,undefined,px,py);}
       else if(o.t==='mon'){const bob=Math.floor((TIME*2+o.x*0.7)%2),fl=(o.x+o.y)%2===0;if(!dhiT('mon_'+o.u,0,px,py,fl,-bob))dspr(o.u,-1,px,py-1-bob,fl);}
       else if(o.t==='chest'||o.t==='shrine'){if(!dhiT(o.t,0,px,py,false,-1))dspr(o.t,undefined,px,py);}
+      else if(XNAME[o.t]){if(o.t==='dwell'||!dhiT('ob_'+o.t+(o.t==='bank'?'_'+o.bt:''),0,px,py,false,-1))drawXObj(o,px,py);if(o.t==='dwell'&&o.owner>=0)flagAt(px+12,py-3,o.owner);if(o.t==='hut'&&!o.done&&hi('ob_hut',0))T('?',px+12,py-4+Math.round(Math.sin(TIME*4)*0.6),'#f8d850',5);}
       else if(o.t==='art'){if(!dhiT('artifact',0,px,py-Math.round(Math.sin(TIME*3+o.x)),false,-1))dspr('art',undefined,px,py);if((TIME*3+o.x)%2<0.4){ctx.fillStyle='#fff';ctx.fillRect(px+4+Math.floor(hash2(o.x,Math.floor(TIME*3),1)*8),py+1,1,1);}}
     }else{const h=it.h;if(h.owner!==0&&!visible(h.x,h.y))continue;const mv=MV&&MV.h===h;const bob=mv?Math.floor(TIME*12)%2:0;
       const t=townAt(h.x,h.y);if(t&&!mv)continue;
@@ -1722,6 +1787,7 @@ function describe(x,y){
   if(o){if(o.t==='mon')return U[o.u].n+': '+qty(o.n).toLowerCase();
     if(o.t==='mine')return(o.k==='gold'?'Золотая шахта':o.k==='wood'?'Лесопилка':'Рудник')+(o.owner===0?' (ваша)':o.owner>0?' ('+PLG[o.owner]+')':' (ничья)');
     if(o.t==='res')return(o.k==='gold'?'Золото':o.k==='wood'?'Дерево':'Руда');
+    if(XNAME[o.t])return XNAME[o.t](o);
     if(o.t==='chest')return'Сундук с сокровищами';if(o.t==='art')return'Артефакт';if(o.t==='shrine')return'Святилище магии';}
   const g=guardsOf(x,y);if(g.length)return'Охраняется: '+U[g[0].u].n;
   if(G.ob[idx(x,y)]>=11)return'Горы';if(G.ob[idx(x,y)]&&G.ob[idx(x,y)]<9)return'Лес';
@@ -1966,6 +2032,36 @@ function fsBtn(x,y,w,h){btn(x,y,w,h,'',()=>toggleFull());HIT[HIT.length-1].fs=1;
   const f=isFull(),cx=x+Math.floor(w/2),cy=y+Math.floor(h/2),a=3;ctx.fillStyle='#f8e8c0';
   for(const[sx,sy]of[[-1,-1],[1,-1],[-1,1],[1,1]]){const px=cx+sx*a,py=cy+sy*a;const ox=f?-sx:sx,oy=f?-sy:sy;
     ctx.fillRect(Math.min(px,px+ox*2)+(ox<0?1:0)-(sx>0?1:0),py-(sy>0?1:0),3,1);ctx.fillRect(px-(sx>0?1:0),Math.min(py,py+oy*2)+(oy<0?1:0)-(sy>0?1:0),1,3);}}
+
+/* procedural art for the newer map objects (used until hi-res art exists) */
+function px_(c,x,y,w,h){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);}
+function drawXObj(o,x,y){
+  const sh=()=>{ctx.fillStyle='rgba(20,40,10,.3)';ctx.beginPath();ctx.ellipse(x+8,y+14.5,7,2,0,0,7);ctx.fill();};
+  if(o.t==='dwell'){if(!(o.u!==null&&dhiT('ob_dwell',0,x-3,y,false,-1))){sh();// tent + creature
+    px_('#1a1420',x+1,y+5,10,10);ctx.fillStyle='#1a1420';ctx.beginPath();ctx.moveTo(x+0.5,y+9);ctx.lineTo(x+6,y+1.5);ctx.lineTo(x+11.5,y+9);ctx.fill();
+    ctx.fillStyle='#b88a50';ctx.beginPath();ctx.moveTo(x+1.5,y+9);ctx.lineTo(x+6,y+2.5);ctx.lineTo(x+10.5,y+9);ctx.fill();px_('#a07040',x+2,y+9,8,5.5);px_('#5a3418',x+5,y+10,2.5,4.5);px_('#d8b070',x+2,y+9,8,0.5);}
+    const c=o.u&&hi('mon_'+o.u,0);if(c){const s=0.32;ctx.drawImage(c,x+15-c.width*s/2-3,y+15.5-c.height*s,c.width*s,c.height*s);}else if(o.u)dspr(o.u,-1,x+4,y+2);}
+  else if(o.t==='mill'){sh();px_('#1a1420',x+4,y+5,8,10);px_('#d8c8a8',x+5,y+6,6,8.5);px_('#b0a080',x+9.5,y+6,1.5,8.5);px_('#6a4a2a',x+7,y+11,2,3.5);
+    ctx.fillStyle='#8a3828';ctx.beginPath();ctx.moveTo(x+3.5,y+6.5);ctx.lineTo(x+8,y+2.5);ctx.lineTo(x+12.5,y+6.5);ctx.fill();
+    const a=TIME*1.6;ctx.strokeStyle='#5a3a20';ctx.lineWidth=1;for(let k=0;k<4;k++){const an=a+k*Math.PI/2;ctx.beginPath();ctx.moveTo(x+8,y+5);ctx.lineTo(x+8+Math.cos(an)*6.5,y+5+Math.sin(an)*6.5);ctx.stroke();
+      ctx.fillStyle='rgba(240,230,210,.9)';ctx.save();ctx.translate(x+8,y+5);ctx.rotate(an);ctx.fillRect(2,0.5,4.5,1.6);ctx.restore();}px_('#2a1810',x+7.5,y+4.5,1,1);}
+  else if(o.t==='well'){sh();px_('#1a1420',x+2.5,y+8,11,6.5);px_('#8a8a96',x+3,y+8.5,10,5.5);px_('#a8a8b4',x+3,y+8.5,10,1);px_('#6a6a78',x+3,y+12,10,0.6);
+    px_('#3a6ab8',x+4,y+9,8,1.2);px_('#5a3418',x+3,y+2,1.2,7);px_('#5a3418',x+11.8,y+2,1.2,7);
+    ctx.fillStyle='#8a3828';ctx.beginPath();ctx.moveTo(x+1.5,y+3);ctx.lineTo(x+8,y-0.5);ctx.lineTo(x+14.5,y+3);ctx.fill();px_('#2a1810',x+7.6,y+3,0.6,4);px_('#6a4a2a',x+7,y+6.5,2,1.6);}
+  else if(o.t==='lstone'){sh();px_('#1a1420',x+4.5,y+1.5,7,13.5);px_('#8c8c9c',x+5,y+2,6,12.5);px_('#a8a8b8',x+5,y+2,2,12.5);px_('#6c6c7c',x+10,y+2,1,12.5);px_('#1a1420',x+4.5,y+1,7,1);
+    const g=0.6+0.4*Math.sin(TIME*3);ctx.fillStyle='rgba(120,220,255,'+g+')';px_(ctx.fillStyle,x+7.5,y+5,1,5);px_(ctx.fillStyle,x+6.5,y+6,3,1);px_(ctx.fillStyle,x+6.5,y+9,3,1);}
+  else if(o.t==='bank'){sh();const col=o.bt===1?['#5a2828','#7a3a30']:o.bt===2?['#4a5040','#646c56']:['#4a4a58','#62627a'];
+    px_('#1a1420',x+0.5,y+3.5,15,11.5);px_(col[1],x+1,y+4,14,10.5);px_(col[0],x+1,y+12,14,2.5);px_('#1a1420',x+5.5,y+7,5,7.5);px_(o.done?'#2a2228':'#0a0608',x+6,y+7.5,4,7);
+    ctx.fillStyle='#1a1420';ctx.beginPath();ctx.moveTo(x,y+4);ctx.lineTo(x+8,y);ctx.lineTo(x+16,y+4);ctx.fill();ctx.fillStyle=col[1];ctx.beginPath();ctx.moveTo(x+1.5,y+4);ctx.lineTo(x+8,y+1);ctx.lineTo(x+14.5,y+4);ctx.fill();
+    if(!o.done){px_('#e8e0d0',x+2,y+5.5,2.5,2);px_('#1a1420',x+2.5,y+6,0.6,0.6);px_('#1a1420',x+3.5,y+6,0.6,0.6);px_('#e8e0d0',x+11.5,y+5.5,2.5,2);px_('#1a1420',x+12,y+6,0.6,0.6);px_('#1a1420',x+13,y+6,0.6,0.6);
+      if((TIME*2+o.x)%3<1.5)px_('#f8d850',x+7.5,y+11,1,1);}}
+  else if(o.t==='hut'){sh();px_('#1a1420',x+2.5,y+6.5,11,8.5);px_('#8a6038',x+3,y+7,10,7.5);px_('#6a4426',x+3,y+9,10,0.5);px_('#6a4426',x+3,y+11.5,10,0.5);px_('#3a2010',x+7,y+10,2.5,4.5);
+    ctx.fillStyle='#1a1420';ctx.beginPath();ctx.moveTo(x+1,y+7.5);ctx.lineTo(x+8,y+1.5);ctx.lineTo(x+15,y+7.5);ctx.fill();ctx.fillStyle='#c8a858';ctx.beginPath();ctx.moveTo(x+2,y+7);ctx.lineTo(x+8,y+2.5);ctx.lineTo(x+14,y+7);ctx.fill();
+    if(!o.done){const b=Math.round(Math.sin(TIME*4)*0.6);T('?',x+12,y-4+b,'#f8d850',5,'left');}}
+  else if(o.t==='portal'){sh();const c=['#c070ff','#60c0ff','#ff9040','#70ff90'][o.k%4];px_('#1a1420',x+3,y+1.5,10,13.5);px_('#6a6a78',x+3.5,y+2,9,13);px_('#8a8a98',x+3.5,y+2,9,1);
+    px_('#1a1020',x+5,y+3.5,6,11.5);for(let i=0;i<5;i++){const a=TIME*3+i*1.25,r=1.2+((TIME*1.5+i*0.4)%1)*2;ctx.fillStyle=c;ctx.globalAlpha=0.9;ctx.fillRect(x+8+Math.cos(a)*r-0.5,y+9+Math.sin(a)*r*1.6-0.5,1,1);}ctx.globalAlpha=1;
+    ctx.fillStyle=c;ctx.globalAlpha=0.35;ctx.fillRect(x+5,y+3.5,6,11.5);ctx.globalAlpha=1;}
+}
 /* ---------------- audio ---------------- */
 let AC=null,MASTER=null,MUS=null,MUTED=false,NOISE=null,curSong=null,songStep=0,songT=0;
 try{MUTED=localStorage.getItem('pixelLordsMute')==='1';}catch(e){}

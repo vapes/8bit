@@ -1,0 +1,20 @@
+Redraw every sprite on this sheet as high-quality pixel art for a fantasy turn-based strategy adventure map, in the same style as the attached style reference (map_objects_sheet_v2.jpg): 3/4 top-down view, soft light from the top-left, dark 1-px outline, rich but slightly muted colours, clean readable shapes.
+
+STRICT LAYOUT RULES (the sheet is cut automatically):
+- Keep the image size, the grid and every cell exactly where it is. Do not move, add or remove cells.
+- Keep the flat magenta background (#FF00FF) inside every cell. No shadows, glow or gradients on the magenta.
+- Keep the dark grey (#202020) gaps between cells and the white labels under the cells unchanged.
+- Each object must stay fully inside its own cell, standing on the bottom edge of the cell, centred horizontally, filling about 70-90% of the cell.
+- Pixel art only: hard edges, no anti-aliasing against the magenta, no blur.
+- Do not draw any text or numbers inside the cells.
+
+WHAT EACH CELL IS:
+- ob_dwell: a small creature dwelling — a rough wooden hut / tent with an open entrance (the creature that lives there is drawn by the game on top, so leave the front-right part fairly empty).
+- ob_mill: a windmill with a stone base and four cloth sails.
+- ob_well: a magic stone well with a little roof, glowing blue water.
+- ob_lstone: a tall standing stone (menhir) with a glowing blue rune — a "stone of knowledge".
+- ob_bank_0: an old crypt with skulls above the dark doorway (undead treasure vault).
+- ob_bank_1: a dragon's lair — a red rocky cave mouth with scattered gold and bones.
+- ob_bank_2: a troll cave — a mossy green stone cave with a heavy wooden door.
+- ob_hut: a seer's hut — a small thatched hut with a crooked chimney and hanging herbs.
+- ob_portal: a stone arch portal filled with a swirling violet magic vortex.
