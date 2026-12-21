@@ -28,7 +28,7 @@ if('ontouchstart' in window||navigator.maxTouchPoints>0)document.documentElement
 /* ---------------- core utils ---------------- */
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W=320,H=180,K=2;
-const TS=16,MW=40,MH=32,TOPH=12,PW=64;
+const TS=16,TOPH=12,PW=64;let MW=40,MH=32;
 const FONT='"Press Start 2P",monospace';
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
 let R=Math.random;
@@ -50,7 +50,7 @@ const PAL={k:'#1a1420',w:'#f4f0e0',h:'#d0d0dc',g:'#9a9aa8',G:'#5c5c6c',d:'#3a3a4
  s:'#f4c098',S:'#c88a60',e:'#5cb444',E:'#2e7030',l:'#a8e070',u:'#4c80e8',U:'#28448c',c:'#90d0f8',
  p:'#9a58c0',P:'#56307a',t:'#e4c888',T:'#a88450',n:'#ece4c8',N:'#b4aa8c',f:'#ff6a28',
  q:'#9a8a7a',Q:'#6a5c54',v:'#433834',x:'#2a2228',j:'#3c8c3a',J:'#1f5428',i:'#7cc8e8'};
-const TEAMC={'0':['#4c80e8','#28448c'],'1':['#e04848','#8a2028'],'-1':['#a8a8b0','#5c5c6c']};
+const TEAMC={'0':['#4c80e8','#28448c'],'1':['#e04848','#8a2028'],'2':['#48b848','#20682c'],'3':['#a060d8','#583088'],'-1':['#a8a8b0','#5c5c6c']};
 const RGB={};
 function rgb(hex){if(RGB[hex])return RGB[hex];const n=parseInt(hex.slice(1),16);return RGB[hex]=[n>>16&255,n>>8&255,n&255];}
 
@@ -665,6 +665,25 @@ function flagAt(x,y,team){const c=TEAMC[String(team)];ctx.fillStyle='#2a1810';ct
 const HISIL={};function hiSil(name){if(HISIL[name])return HISIL[name];const c0=hi(name,0);if(!c0)return null;const[c,x]=mk(c0.width,c0.height);x.drawImage(c0,0,0);x.globalCompositeOperation='source-in';x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);return HISIL[name]=c;}
 // draw canvas centred at (x,y) with rotation, scale (in logical px, art is half size), alpha
 function drawRot(c,x,y,ang,sc,al){if(!c)return;ctx.save();ctx.globalAlpha=al===undefined?1:al;ctx.translate(x,y);ctx.rotate(ang||0);const s=(sc||1)/2;ctx.drawImage(c,-c.width*s/2,-c.height*s/2,c.width*s,c.height*s);ctx.restore();}
+// faction art recoloured to an owner's banner colour
+function rgb2hsl(r,g,b){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;let h=0,s=0;if(mx!==mn){const d=mx-mn;s=l>0.5?d/(2-mx-mn):d/(mx+mn);
+  h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;}return[h,s,l];}
+function hsl2rgb(h,s,l){h=((h%360)+360)%360/360;if(!s)return[l*255,l*255,l*255];const q=l<0.5?l*(1+s):l+s-l*s,p=2*l-q;
+  const f=t=>{t=(t+1)%1;return t<1/6?p+(q-p)*6*t:t<1/2?q:t<2/3?p+(q-p)*(2/3-t)*6:p;};return[f(h+1/3)*255,f(h)*255,f(h-1/3)*255];}
+function tk(base,fac,owner){
+  if(owner===-1&&HIIMG[base+'_-1'])return base+'_-1';
+  const src=base+'_'+fac;if(!HIIMG[src])return base;
+  const nat=fac===0?0:1;if(owner===nat||owner===-1&&!HIIMG[base+'_-1'])return src;
+  const key=base+'~'+fac+'~'+owner;if(HIC[key])return key;
+  const c0=hi(src,0);if(!c0)return src;const[c,x]=mk(c0.width,c0.height);x.drawImage(c0,0,0);
+  const id=x.getImageData(0,0,c.width,c.height),D=id.data;const sh=nat===0?220:0;
+  const t=TEAMC[String(owner)][0],[th,ts]=rgb2hsl(...rgb(t));
+  for(let i=0;i<D.length;i+=4){if(!D[i+3])continue;const[h,s,l]=rgb2hsl(D[i],D[i+1],D[i+2]);let dh=h-sh;if(dh>180)dh-=360;if(dh<-180)dh+=360;
+    if(Math.abs(dh)>(nat===0?32:16)||s<(nat===0?0.22:0.38)||l<0.08||l>0.92)continue;
+    const nl=owner===-1?l:l,ns=owner===-1?0.05:Math.min(1,s*(ts/0.7));const[r,g,b]=hsl2rgb(th+dh*0.5,ns,nl);D[i]=r;D[i+1]=g;D[i+2]=b;}
+  x.putImageData(id,0,0);HIC[key]=c;return key;}
+function heroKey(h){return tk('hero',h.fac===undefined?Math.min(1,h.owner):h.fac,h.owner);}
+function castleKey(t){return tk('castle',t.fac,t.owner);}
 /* ---------------- game data ---------------- */
 const U={
  pike:  {n:'Копейщики',hp:10,a:4, d:5, mn:1, mx:3, sp:4,cost:60,  gr:12,t:1},
@@ -717,28 +736,60 @@ function qty(n){return n<5?'Несколько':n<10?'Группа':n<20?'Отр
 
 /* ---------------- state ---------------- */
 let G=null;
-const SAVEK='pixelLordsSave1';
+const SAVEK='pixelLordsSave2';
+const PLN=['Синие','Красные','Зелёные','Фиолетовые'];
+const PLG=['синих','красных','зелёных','фиолетовых'];
+const SIZES=[{n:'Малая',w:40,h:32,maxAi:2},{n:'Средняя',w:56,h:44,maxAi:3},{n:'Большая',w:72,h:56,maxAi:3}];
+const DIFF=[{n:'Лёгкая',bonus:[0,0,0],peace:14,start:[1000,0,0]},{n:'Нормальная',bonus:[400,1,1],peace:7,start:[0,0,0]},{n:'Сложная',bonus:[900,2,2],peace:4,start:[-1000,-5,-5]}];
+const HNAMES=[['Сэр Альдрик','Леди Мирра','Сэр Бранд','Дама Элис','Сэр Корвин','Леди Ивет','Сэр Томас','Дама Роуз','Сэр Гаррет'],
+  ['Гром-Каан','Урза','Мог-Тар','Шака','Краг','Зул-Гар','Ворна','Бруг','Гхаш']];
+const TNAMES=[['Светлый Дол','Златоград','Белый Брод','Высокий Шпиль','Озёрск','Ясная Гавань','Звонград','Тихая Пристань'],
+  ['Чёрный Клык','Костяной Холм','Ржавый Тотем','Гнилая Топь','Кровавый Камень','Пепельный Яр','Волчья Пасть','Сломанный Рог']];
+const HERO_COST=2500,HERO_MAX=4;
 
 function hAtt(h){return h?h.att+h.arts.reduce((s,a)=>s+(ART[a].a||0),0):0;}
 function hDef(h){return h?h.def+h.arts.reduce((s,a)=>s+(ART[a].d||0),0):0;}
 function hPow(h){return h?h.pow+h.arts.reduce((s,a)=>s+(ART[a].p||0),0):0;}
 function hKno(h){return h?h.kno+h.arts.reduce((s,a)=>s+(ART[a].k||0),0):0;}
-function hMpMax(h){return 1500+h.arts.reduce((s,a)=>s+(ART[a].mp||0),0);}
-function hManaMax(h){return hKno(h)*10;}
+function hMpMax(h){return 1500+h.arts.reduce((s,a)=>s+(ART[a].mp||0),0)+skMp(h);}
+function hManaMax(h){return Math.round(hKno(h)*10*skManaMul(h));}
 function armyVal(army,h){let v=0;for(const s of army)if(s)v+=s.n*U[s.u].cost;return v*(h?1+0.06*(hAtt(h)+hDef(h))+0.04*hPow(h):1);}
 function armyCount(a){return a.filter(Boolean).length;}
 function addUnits(army,u,n){for(const s of army)if(s&&s.u===u){s.n+=n;return true;}const i=army.findIndex(s=>!s);if(i<0)return false;army[i]={u,n};return true;}
+// skill hooks (filled in by the skills module; safe defaults)
+function skLv(h,k){return h&&h.skills?h.skills[k]||0:0;}
+function skMp(h){return skLv(h,'log')*150;}
+function skManaMul(h){return 1+skLv(h,'wis')*0.25;}
 
-function newHero(owner,x,y){
-  return {owner,x,y,name:owner?'Гром-Каан':'Сэр Альдрик',att:owner?2:1,def:owner?1:2,pow:owner?1:1,kno:owner?1:2,
-    lvl:1,exp:0,mp:1500,mana:0,arts:[],spells:['bolt'],army:[null,null,null,null,null],dir:1,alive:true};
+function usedNames(){const s=new Set();if(G)for(const h of G.heroes)s.add(h.name);return s;}
+function heroName(fac){const u=usedNames();const p=HNAMES[fac].filter(n=>!u.has(n));return p.length?pick(p):pick(HNAMES[fac])+' II';}
+function newHero(owner,x,y,fac){
+  if(fac===undefined)fac=owner>0?1:0;
+  return {owner,fac,x,y,name:heroName(fac),att:fac?2:1,def:fac?1:2,pow:1,kno:fac?1:2,
+    lvl:1,exp:0,mp:1500,mana:0,arts:[],spells:['bolt'],skills:{},army:[null,null,null,null,null],dir:1,alive:true};
 }
+function plAlive(o){const p=G.pl[o];return p&&!p.out;}
+function aiOwners(){return G.pl.filter(p=>p.o>0&&!p.out).map(p=>p.o);}
+function curHero(){if(!G)return null;let h=G.heroes[G.sel];if(h&&h.alive&&h.owner===0)return h;
+  const i=G.heroes.findIndex(q=>q.alive&&q.owner===0);if(i>=0){G.sel=i;return G.heroes[i];}return null;}
+function myHeroes(o){return G.heroes.filter(h=>h.alive&&h.owner===o);}
+function myTowns(o){return G.towns.filter(t=>t.owner===o);}
 
 /* ---------------- map generation ---------------- */
-function genMap(seed){
+function genMap(seed,opt){
+  opt=Object.assign({size:0,ais:1,diff:1,fac:0},opt||{});
+  const SZ=SIZES[opt.size];MW=SZ.w;MH=SZ.h;
+  const nP=1+clamp(opt.ais,1,SZ.maxAi),A=MW*MH/(40*32),DS=Math.sqrt(A);
   R=mulberry(seed);
   const N=MW*MH,ter=Array(N).fill(0),ob=Array(N).fill(0),road=Array(N).fill(0);
-  const PC=[5,MH-6],EC=[MW-6,5];
+  const CORN=[[5,MH-6],[MW-6,5],[5,5],[MW-6,MH-6]];
+  const bases=CORN.slice(0,nP).map(p=>p.slice());
+  const neut=CORN.slice(nP).map(([x,y])=>[x+(x<MW/2?2:-2)+ri(-1,1),y+(y<MH/2?2:-2)+ri(-1,1)]);
+  if(opt.size>=1)neut.push([(MW>>1)+ri(-2,2),(MH>>1)+ri(-1,1)]);
+  if(opt.size===1){neut.push([(MW>>1)+ri(-3,3),6+ri(0,2)],[(MW>>1)+ri(-3,3),MH-7-ri(0,2)]);}
+  if(opt.size===2){neut.push([(MW>>1)+ri(-3,3),6+ri(0,2)],[(MW>>1)+ri(-3,3),MH-7-ri(0,2)],[6+ri(0,2),(MH>>1)+ri(-3,3)],[MW-7-ri(0,2),(MH>>1)+ri(-3,3)]);}
+  if(opt.size===0&&nP===2&&R()<0.6)neut.push([(MW>>1)+ri(-2,2),(MH>>1)+ri(-2,2)]);
+  const allT=bases.concat(neut);
   for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){
     const i=idx(x,y);let e=fbm(x,y,seed),m=fbm(x+300,y+300,seed+50);
     const ed=Math.min(x,y,MW-1-x,MH-1-y);if(ed<2)e+=0.22*(2-ed);
@@ -749,7 +800,7 @@ function genMap(seed){
     else if(hash2(x,y,seed+3)<0.03)ob[i]=3;
     else if(ter[i]===0&&hash2(x,y,seed+4)<0.05)ob[i]=1+(hash2(x,y,seed+6)<0.5?1:0);
   }
-  for(const[cx,cy]of[PC,EC])for(let y=cy-4;y<=cy+3;y++)for(let x=cx-4;x<=cx+4;x++){if(x<1||y<1||x>=MW-1||y>=MH-1)continue;
+  for(const[cx,cy]of allT)for(let y=cy-4;y<=cy+3;y++)for(let x=cx-4;x<=cx+4;x++){if(x<1||y<1||x>=MW-1||y>=MH-1)continue;
     const i=idx(x,y);if(Math.hypot(x-cx,(y-cy)*1.1)<4.2){if(ter[i]===4||ter[i]===3)ter[i]=0;ob[i]=0;}}
   // carve winding roads
   function carve(a,b){
@@ -762,55 +813,71 @@ function genMap(seed){
         if(dist[c]+w<dist[n]){if(dist[n]>=1e9)open.push(n);dist[n]=dist[c]+w;prev[n]=c;}}}
     for(let c=t;c>=0;c=prev[c]){road[c]=1;ob[c]=0;if(ter[c]===4||ter[c]===3)ter[c]=1;}
   }
-  carve([PC[0],PC[1]+1],[EC[0],EC[1]+1]);
-  carve([PC[0],PC[1]+1],[MW-5,MH-4]);carve([EC[0],EC[1]+1],[4,4]);
-  carve([MW>>1,MH>>1],[MW-8,MH-8]);carve([MW>>1,MH>>1],[8,8]);
-  const G0={seed,ter,ob,road,objs:[],towns:[],heroes:[],fog:Array(N).fill(0),day:1,res:[[5000,15,15],[6000,15,15]],over:0,respawn:0,log:[]};
-  G=G0;
+  const gate=p=>[p[0],p[1]+1],CTR=[MW>>1,MH>>1];
+  for(let k=0;k<nP;k++)carve(gate(bases[k]),gate(bases[(k+1)%nP]));
+  for(const p of allT)carve(gate(p),CTR);
+  carve(CTR,[MW-8,MH-8]);carve(CTR,[8,8]);
+  const pl=[];for(let o=0;o<nP;o++){const fac=o===0?opt.fac:(opt.fac+o)%2;pl.push({o,fac,ai:o>0,out:0,noTown:0});}
+  const res=pl.map(p=>{const r=[5000,15,15];if(p.ai){r[0]+=1000+DIFF[opt.diff].start[0];r[1]+=DIFF[opt.diff].start[1];r[2]+=DIFF[opt.diff].start[2];}return r;});
+  G={seed,mw:MW,mh:MH,opt,pl,ter,ob,road,objs:[],towns:[],heroes:[],fog:Array(N).fill(0),day:1,res,over:0,sel:0,log:[]};
   // towns
-  const tn=['Светлый Дол','Чёрный Клык'];
-  [PC,EC].forEach(([x,y],o)=>{
+  const tUsed=new Set();const tName=f=>{const p=TNAMES[f].filter(n=>!tUsed.has(n));const n=p.length?pick(p):pick(TNAMES[f])+'-2';tUsed.add(n);return n;};
+  function mkTown(x,y,o,fac){
     for(const[dx,dy]of[[-1,0],[1,0],[-1,-1],[0,-1],[1,-1]])ob[idx(x+dx,y+dy)]=9;
-    ob[idx(x,y)]=0;road[idx(x,y+1)]=1;ob[idx(x,y+1)]=0;
-    const T={t:'town',x,y,owner:o,fac:o,name:tn[o],b:{d0:1},av:[U[FAC[o].units[0]].gr,0,0,0,0],gar:[null,null,null,null,null],built:0};
-    T.gar[0]=o?{u:'gob',n:20}:{u:'pike',n:14};
-    if(o===1){T.b.d1=1;T.av[1]=U.wolf.gr;}
-    G.towns.push(T);G.objs.push(T);
-  });
+    ob[idx(x,y)]=0;road[idx(x,y+1)]=1;ob[idx(x,y+1)]=0;if(ter[idx(x,y+1)]===4)ter[idx(x,y+1)]=1;
+    const T={t:'town',x,y,owner:o,fac,name:tName(fac),b:{d0:1},av:[U[FAC[fac].units[0]].gr,0,0,0,0],gar:[null,null,null,null,null],built:0};
+    G.towns.push(T);G.objs.push(T);return T;}
+  bases.forEach(([x,y],o)=>{const T=mkTown(x,y,o,pl[o].fac);const us=FAC[T.fac].units;T.gar[0]={u:us[0],n:T.fac?20:14};
+    if(o>0){T.b.d1=1;T.av[1]=U[us[1]].gr;}});
+  const dC=(x,y)=>Math.hypot(x-CTR[0],y-CTR[1]);
+  neut.forEach(([x,y])=>{const fac=R()<0.5?0:1;const T=mkTown(x,y,-1,fac);const us=FAC[fac].units;T.b.d1=1;
+    const c=dC(x,y)<6?1.6:1;T.gar[0]={u:us[0],n:Math.round(ri(22,30)*c*DS**0.3)};T.gar[1]={u:us[1],n:Math.round(ri(8,12)*c)};T.gar[2]={u:us[2],n:Math.round(ri(3,5)*c)};
+    if(c>1)T.gar[3]={u:us[3],n:ri(2,4)};});
   // reachability from player castle
+  const PC=bases[0];
   const reach=new Uint8Array(N);{const st=[idx(PC[0],PC[1])];reach[st[0]]=1;
     while(st.length){const c=st.pop(),cx=c%MW,cy=(c/MW)|0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=cx+dx,ny=cy+dy;
       if(nx<0||ny<0||nx>=MW||ny>=MH)continue;const n=idx(nx,ny);if(reach[n]||ter[n]===4||ob[n])continue;reach[n]=1;st.push(n);}}}
   for(let i=0;i<N;i++)if(!reach[i]&&ter[i]!==4&&!ob[i])ob[i]=1+(hash2(i,1,seed)<0.5?1:0);
   const taken=new Uint8Array(N);
   for(const T of G.towns)for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const x=T.x+dx,y=T.y+dy;if(x>=0&&y>=0&&x<MW&&y<MH)taken[idx(x,y)]=1;}
-  const dP=(x,y)=>Math.hypot(x-PC[0],y-PC[1]),dE=(x,y)=>Math.hypot(x-EC[0],y-EC[1]);
-  function free(f,tries=600){for(let k=0;k<tries;k++){const x=ri(1,MW-2),y=ri(1,MH-2),i=idx(x,y);
+  const dB=(x,y)=>{let m=1e9;for(const b of bases)m=Math.min(m,Math.hypot(x-b[0],y-b[1]));return m;};
+  const dT=(x,y)=>{let m=1e9;for(const b of allT)m=Math.min(m,Math.hypot(x-b[0],y-b[1]));return m;};
+  function free(f,tries){tries=tries||Math.round(700*A);for(let k=0;k<tries;k++){const x=ri(1,MW-2),y=ri(1,MH-2),i=idx(x,y);
       if(!reach[i]||ob[i]||taken[i]||ter[i]===4)continue;if(f&&!f(x,y))continue;
       let crowd=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(taken[idx(x+dx,y+dy)])crowd++;if(crowd)continue;return[x,y];}return null;}
   function put(o){G.objs.push(o);taken[idx(o.x,o.y)]=1;return o;}
-  function tierAt(x,y){const m=Math.min(dP(x,y),dE(x,y));return clamp(1+Math.floor((m-4)/4.2),1,5);}
-  function monster(x,y,tier){tier=tier||tierAt(x,y);const u=pick(NEUT[tier]);const[a,b]=TCNT[tier];return put({t:'mon',x,y,u,n:ri(a,b)});}
+  function tierAt(x,y){const m=dB(x,y);return clamp(1+Math.floor((m-4)/(4.2*DS)),1,5);}
+  function monster(x,y,tier,mul){tier=tier||tierAt(x,y);const u=pick(NEUT[tier]);const[a,b]=TCNT[tier];return put({t:'mon',x,y,u,n:Math.round(ri(a,b)*(mul||1))});}
   function guard(o,tier){const c=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const x=o.x+dx,y=o.y+dy,i=idx(x,y);
       if(x<1||y<1||x>=MW-1||y>=MH-1||!reach[i]||ob[i]||taken[i]||ter[i]===4)continue;c.push([x,y]);}
     if(c.length){c.sort((p,q)=>(road[idx(q[0],q[1])]-road[idx(p[0],p[1])]));const[x,y]=c[0];monster(x,y,tier);}}
+  // strong guards on the roads leaving every base: slow early rushes
+  {const RD=Math.round(9+DS*1.5);
+    for(const b of bases){const g0=idx(b[0],b[1]+1),dist=new Int16Array(N).fill(-1);dist[g0]=0;const q=[g0];
+      while(q.length){const c=q.shift(),cx=c%MW,cy=(c/MW)|0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=cx+dx,ny=cy+dy;if(nx<0||ny<0||nx>=MW||ny>=MH)continue;const n=idx(nx,ny);if(!road[n]||dist[n]>=0)continue;dist[n]=dist[c]+1;q.push(n);}}
+      const picked=[];for(let i=0;i<N;i++){if(dist[i]!==RD)continue;const x=i%MW,y=(i/MW)|0;if(taken[i]||allT.some(q=>q!==b&&Math.hypot(q[0]-x,q[1]-y)<6))continue;if(picked.some(p=>Math.hypot(p[0]-x,p[1]-y)<4))continue;picked.push([x,y]);}
+      for(const[x,y]of picked){const o=monster(x,y,3,1.5);o.guard=1;}}}
   // mines near each castle
-  for(const[cx,cy]of[PC,EC])for(const k of['gold','wood','ore']){
+  for(const[cx,cy]of bases)for(const k of['gold','wood','ore']){
     const p=free((x,y)=>{const d=Math.hypot(x-cx,y-cy);return d>=4&&d<=8;});if(p)put({t:'mine',k,x:p[0],y:p[1],owner:-1});}
-  for(const k of['gold','gold','wood','ore','wood','ore']){
-    const p=free((x,y)=>dP(x,y)>9&&dE(x,y)>9);if(p){const o=put({t:'mine',k,x:p[0],y:p[1],owner:-1});guard(o);}}
-  for(let k=0;k<16;k++){const p=free((x,y)=>dP(x,y)>2.5&&dE(x,y)>2.5);if(!p)break;const kk=pick(['gold','gold','wood','ore']);
+  for(const[cx,cy]of neut){const k=pick(['gold','wood','ore']);const p=free((x,y)=>{const d=Math.hypot(x-cx,y-cy);return d>=3&&d<=6;});if(p){const o=put({t:'mine',k,x:p[0],y:p[1],owner:-1});guard(o);}}
+  const nm=Math.round(6*A);for(let k=0;k<nm;k++){const kk=['gold','gold','wood','ore','wood','ore'][k%6];
+    const p=free((x,y)=>dB(x,y)>9);if(p){const o=put({t:'mine',k:kk,x:p[0],y:p[1],owner:-1});guard(o);}}
+  for(let k=0;k<Math.round(16*A);k++){const p=free((x,y)=>dB(x,y)>2.5);if(!p)break;const kk=pick(['gold','gold','wood','ore']);
     put({t:'res',k:kk,x:p[0],y:p[1],n:kk==='gold'?ri(5,10)*100:ri(4,8)});}
-  for(let k=0;k<7;k++){const p=free((x,y)=>dP(x,y)>4&&dE(x,y)>4);if(p){const o=put({t:'chest',x:p[0],y:p[1]});if(k>3)guard(o);}}
-  const arts=Object.keys(ART);
-  for(let k=0;k<5;k++){const p=free((x,y)=>dP(x,y)>8&&dE(x,y)>8);if(p){const o=put({t:'art',a:arts[k],x:p[0],y:p[1]});guard(o,k===4?6:Math.max(3,tierAt(o.x,o.y)));}}
-  {const p=free((x,y)=>dP(x,y)>10&&dE(x,y)>10);if(p){const o=put({t:'art',a:'crown',x:p[0],y:p[1]});guard(o,6);}}
-  for(const sp of['stone','light','haste']){const p=free((x,y)=>dP(x,y)>7&&dE(x,y)>7);if(p){const o=put({t:'shrine',s:sp,x:p[0],y:p[1]});guard(o);}}
-  for(let k=0;k<14;k++){const p=free((x,y)=>dP(x,y)>5&&dE(x,y)>5&&(road[idx(x,y)]||R()<0.4));if(p)monster(p[0],p[1]);}
+  for(let k=0;k<Math.round(7*A);k++){const p=free((x,y)=>dB(x,y)>4);if(p){const o=put({t:'chest',x:p[0],y:p[1]});if(k%7>3)guard(o);}}
+  const arts=Object.keys(ART).filter(a=>a!=='crown');
+  for(let k=0;k<Math.round(5*DS);k++){const p=free((x,y)=>dB(x,y)>8);if(p){const o=put({t:'art',a:arts[k%arts.length],x:p[0],y:p[1]});guard(o,k===4?6:Math.max(3,tierAt(o.x,o.y)));}}
+  {const p=free((x,y)=>dB(x,y)>10*DS);if(p){const o=put({t:'art',a:'crown',x:p[0],y:p[1]});guard(o,6);}}
+  const sps=['stone','light','haste','slow','bless'];for(let k=0;k<Math.round(3*A);k++){const sp=sps[k%sps.length];if(!SPL[sp])continue;const p=free((x,y)=>dB(x,y)>7);if(p){const o=put({t:'shrine',s:sp,x:p[0],y:p[1]});guard(o);}}
+  if(typeof placeExtras==='function')placeExtras({free,put,guard,monster,tierAt,dB,A,DS,bases,neut,taken,reach});
+  for(let k=0;k<Math.round(14*A);k++){const p=free((x,y)=>dB(x,y)>5&&(road[idx(x,y)]||R()<0.4));if(p)monster(p[0],p[1]);}
   // heroes
-  const ph=newHero(0,PC[0],PC[1]+1);ph.army[0]={u:'pike',n:22};ph.army[1]={u:'archer',n:9};ph.army[2]={u:'sword',n:2};ph.mana=hManaMax(ph);
-  const eh=newHero(1,EC[0],EC[1]+1);eh.army[0]={u:'gob',n:26};eh.army[1]={u:'wolf',n:8};eh.army[2]={u:'orc',n:3};eh.mana=hManaMax(eh);eh.dir=-1;
-  G.heroes.push(ph,eh);
+  bases.forEach(([x,y],o)=>{const f=pl[o].fac,us=FAC[f].units;const h=newHero(o,x,y+1,f);
+    if(f===0){h.army[0]={u:us[0],n:22};h.army[1]={u:us[1],n:9};h.army[2]={u:us[2],n:2};}
+    else{h.army[0]={u:us[0],n:26};h.army[1]={u:us[1],n:8};h.army[2]={u:us[2],n:3};}
+    h.mana=hManaMax(h);h.dir=x>MW/2?-1:1;G.heroes.push(h);});
   R=Math.random;
   return G;
 }
@@ -894,7 +961,7 @@ function passable(i){return G.ter[i]!==4&&!G.ob[i];}
 /* ---------------- fog ---------------- */
 function reveal(x,y,r){for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=MW||Y>=MH)continue;
   if(dx*dx+dy*dy<=r*r+r){if(!G.fog[idx(X,Y)]){G.fog[idx(X,Y)]=1;miniDirty=true;}}}}
-function revealAll(){const h=G.heroes[0];if(h.alive)reveal(h.x,h.y,5);for(const t of G.towns)if(t.owner===0)reveal(t.x,t.y,6);for(const o of G.objs)if(o.t==='mine'&&o.owner===0)reveal(o.x,o.y,2);}
+function revealAll(){for(const h of myHeroes(0))reveal(h.x,h.y,heroVision(h));for(const t of G.towns)if(t.owner===0)reveal(t.x,t.y,6);for(const o of G.objs)if(o.t==='mine'&&o.owner===0)reveal(o.x,o.y,2);}
 
 /* ---------------- pathfinding ---------------- */
 function tcost(i){return G.road[i]?70:TCOST[G.ter[i]];}
@@ -921,24 +988,34 @@ function dijkstra(h){
 function pathTo(dj,x,y){const t=idx(x,y);if(!isFinite(dj.dist[t]))return null;const p=[];for(let c=t;dj.prev[c]>=0;c=dj.prev[c])p.unshift(c);return p;}
 
 /* ---------------- day cycle / economy ---------------- */
+function heroVision(h){return 5+skLv(h,'sct');}
 function income(o){let g=500,w=0,r=0;const T=G.towns.filter(t=>t.owner===o);
   for(const t of T){g+=(t.b.hall2?500:0)+(t.b.hall3?1000:0);}
   if(!T.length)g=0;
   for(const m of G.objs)if(m.t==='mine'&&m.owner===o){if(m.k==='gold')g+=1000;else if(m.k==='wood')w+=2;else r+=2;}
-  if(o===1){g+=400;w+=1;r+=1;}
+  for(const h of myHeroes(o))g+=skLv(h,'est')*250;
+  if(o>0&&G.pl[o]&&G.pl[o].ai){const b=DIFF[G.opt.diff].bonus;g+=b[0];w+=b[1];r+=b[2];}
   return[g,w,r];}
 function week(){return Math.floor((G.day-1)/7)+1;}
+function growthMul(t){return t.b.castle?2:t.b.citadel?1.5:1;}
 function newDay(){
   G.day++;G.warned=0;
-  for(const o of[0,1]){const inc=income(o);for(let k=0;k<3;k++)G.res[o][k]+=inc[k];}
+  for(const p of G.pl){if(p.out)continue;const o=p.o;const inc=income(o);for(let k=0;k<3;k++)G.res[o][k]+=inc[k];
+    if(!myTowns(o).length){p.noTown++;
+      if(p.noTown>=7){for(const h of myHeroes(o)){h.alive=false;h.army=[null,null,null,null,null];}if(o===0)toast('Без замков герои покинули вас...');}
+      else if(o===0)toast('У вас нет замков! Осталось дней: '+(7-p.noTown));}
+    else p.noTown=0;}
   for(const t of G.towns)t.built=0;
   for(const h of G.heroes)if(h.alive){h.mp=hMpMax(h);const t=townAt(h.x,h.y);
-    if(t&&t.owner===h.owner&&t.b.guild)h.mana=hManaMax(h);else h.mana=Math.min(hManaMax(h),h.mana+2);}
+    if(t&&t.owner===h.owner&&t.b.guild)h.mana=hManaMax(h);else h.mana=Math.min(hManaMax(h),h.mana+2+skLv(h,'wis'));}
   if((G.day-1)%7===0){
-    for(const t of G.towns)FAC[t.fac].units.forEach((u,k)=>{if(t.b['d'+k])t.av[k]+=U[u].gr;});
+    for(const t of G.towns)FAC[t.fac].units.forEach((u,k)=>{if(t.b['d'+k]){const g=Math.round(U[u].gr*growthMul(t));t.av[k]+=g;
+      if(t.owner===-1&&addUnits(t.gar,u,Math.ceil(t.av[k]*0.6)))t.av[k]=0;}});
     for(const o of G.objs)if(o.t==='mon'&&!o.gone)o.n=Math.ceil(o.n*1.1);
+    if(typeof weeklyExtras==='function')weeklyExtras();
     toast('Неделя '+week()+'. Существа прибывают в замки!');
   }
+  checkEnd();
 }
 
 /* ---------------- movement ---------------- */
@@ -947,9 +1024,10 @@ let DJ=null; // cached dijkstra for the player hero
 function invalidatePath(){DJ=null;}
 function startMove(h,path,done){MV={h,path,i:0,t:0,done};}
 function visible(x,y){return G.fog[idx(x,y)]===1;}
+function mvVisible(){if(!MV)return false;const h=MV.h;if(h.owner===0)return true;const n=MV.path[MV.i];return visible(h.x,h.y)||(n!==undefined&&visible(n%MW,(n/MW)|0));}
 function stepMove(dt){
   if(!MV)return;
-  const{h,path}=MV;const vis=h.owner===0||visible(h.x,h.y)||visible(path[MV.i]%MW,(path[MV.i]/MW)|0);
+  const{h,path}=MV;const vis=mvVisible();
   MV.t+=dt;const dur=h.owner===0?0.12:vis?0.09:0;
   if(MV.t<dur)return;
   MV.t=0;
@@ -957,13 +1035,15 @@ function stepMove(dt){
   const cost=Math.round(tcost(n)*(nx!==h.x&&ny!==h.y?1.414:1));
   if(h.mp<cost){finishMove();return;}
   if(nx!==h.x)h.dir=nx>h.x?1:-1;
-  // blocking target ahead: monster or enemy hero / town
+  // blocking target ahead: monster or other hero
   const o=OCC.get(n),eh=G.heroes.find(q=>q.alive&&q!==h&&q.x===nx&&q.y===ny);
   if(o&&o.t==='mon'){h.mp=Math.max(0,h.mp-cost);const done=MV.done;MV=null;fightMonster(h,o,()=>{invalidatePath();done&&done();});return;}
-  if(eh){h.mp=0;const done=MV.done;MV=null;fightHero(h,eh,()=>{invalidatePath();done&&done();});return;}
+  if(eh){const done=MV.done;MV=null;
+    if(eh.owner===h.owner){if(h.owner===0)heroMeet(h,eh,()=>{invalidatePath();done&&done();});else{done&&done();}return;}
+    h.mp=0;fightHero(h,eh,()=>{invalidatePath();done&&done();});return;}
   h.mp-=cost;h.x=nx;h.y=ny;MV.i++;
-  if(h.owner===0){reveal(h.x,h.y,5);if(MV.i%2)sfx('step');}
-  else{const pt=G.towns.find(t=>t.owner===0);if(pt&&Math.hypot(pt.x-h.x,pt.y-h.y)<6&&!G.warned){G.warned=G.day;toast('Враг у стен замка «'+pt.name+'»!');}}
+  if(h.owner===0){reveal(h.x,h.y,heroVision(h));if(MV.i%2)sfx('step');}
+  else if(!G.warned){const pt=G.towns.find(t=>t.owner===0&&Math.hypot(t.x-h.x,t.y-h.y)<6);if(pt&&visible(h.x,h.y)){G.warned=G.day;toast('Враг у стен замка «'+pt.name+'»!');}}
   const g=guardsOf(h.x,h.y);
   if(g.length){const done=MV.done;MV=null;h.mp=Math.max(0,h.mp-100);
     const chain=()=>{const gg=guardsOf(h.x,h.y);if(!h.alive){done&&done();return;}
@@ -972,43 +1052,61 @@ function stepMove(dt){
   if(MV.i>=path.length||o){const done=MV.done;MV=null;visit(h,()=>{invalidatePath();done&&done();});return;}
 }
 function finishMove(){const d=MV.done;MV=null;invalidatePath();d&&d();}
+// two own heroes meet: swap armies screen (simple: merge dialog)
+function heroMeet(a,b,done){
+  dialog('Встреча героев',[a.name+' и '+b.name+' встретились.','Передать войска?'],[
+    {l:'Отдать всё '+b.name.split(' ').pop(),f:()=>{moveArmy(a,b);done();},dis:armyCount(a.army)<2},
+    {l:'Забрать всё у '+b.name.split(' ').pop(),f:()=>{moveArmy(b,a);done();},dis:armyCount(b.army)<2},
+    {l:'Отмена',f:done}]);}
+function moveArmy(from,to){// keep the strongest-per-unit... keep one stack of the weakest so the hero isn't empty
+  const list=from.army.map((s,i)=>s?i:-1).filter(i=>i>=0).sort((p,q)=>U[from.army[p].u].cost-U[from.army[q].u].cost);
+  const keep=list[0];for(const i of list){if(i===keep)continue;const s=from.army[i];if(addUnits(to.army,s.u,s.n))from.army[i]=null;}
+  const s=from.army[keep];if(s&&s.n>1){const m=s.n-1;if(addUnits(to.army,s.u,m))s.n=1;}sfx('click');}
 
 /* ---------------- interactions ---------------- */
 function grant(h,res,k,n){G.res[h.owner][k]+=n;}
+function mineName(k){return k==='gold'?'Золотая шахта':k==='wood'?'Лесопилка':'Рудник';}
 function visit(h,done){
   const o=OCC.get(idx(h.x,h.y));const me=h.owner===0;
   if(!o){done();return;}
   if(o.t==='res'){const k=o.k==='gold'?0:o.k==='wood'?1:2;G.res[h.owner][k]+=o.n;o.gone=1;rebuildOcc();if(me){sfx('coin');toast('+'+o.n+' '+RESN[k]);}done();return;}
-  if(o.t==='mine'){if(o.owner!==h.owner){o.owner=h.owner;miniDirty=true;if(me){sfx('flag');toast((o.k==='gold'?'Золотая шахта':o.k==='wood'?'Лесопилка':'Рудник')+' захвачена!');reveal(o.x,o.y,2);}}done();return;}
+  if(o.t==='mine'){if(o.owner!==h.owner){const was=o.owner;o.owner=h.owner;miniDirty=true;if(me){sfx('flag');toast(mineName(o.k)+' захвачена!');reveal(o.x,o.y,2);}else if(was===0)toast(mineName(o.k)+' захвачена врагом!');}done();return;}
   if(o.t==='chest'){o.gone=1;rebuildOcc();
-    if(!me){G.res[1][0]+=1000;done();return;}
+    if(!me){G.res[h.owner][0]+=1000;done();return;}
     const g=ri(5,10)*100+500,e=g-500;sfx('coin');
     dialog('Сундук с сокровищами',['Вы нашли старый сундук. Что взять?'],[
       {l:g+' золота',f:()=>{G.res[0][0]+=g;done();}},
       {l:e+' опыта',f:()=>{gainExp(h,e,done);}}]);return;}
-  if(o.t==='art'){o.gone=1;rebuildOcc();h.arts.push(o.a);if(me){sfx('win');dialog('Артефакт!',[ART[o.a].n,ART[o.a].txt],[{l:'Отлично',f:done}]);}else done();if(o.a==='boots')h.mp+=0;return;}
+  if(o.t==='art'){o.gone=1;rebuildOcc();h.arts.push(o.a);if(me){sfx('win');dialog('Артефакт!',[ART[o.a].n,ART[o.a].txt],[{l:'Отлично',f:done}]);}else done();return;}
   if(o.t==='shrine'){if(!h.spells.includes(o.s)){h.spells.push(o.s);if(me){sfx('magic');dialog('Святилище',['Вы изучили заклинание:',SPL[o.s].n,SPL[o.s].desc],[{l:'OK',f:done}]);return;}}
     else if(me){toast('Заклинание уже изучено');}
     done();return;}
   if(o.t==='town'){enterTown(h,o,done);return;}
+  if(typeof visitExtra==='function'&&visitExtra(h,o,done))return;
   done();
 }
+function townSpells(h,t){if(typeof guildSpells==='function')guildSpells(h,t);else if(t.b.guild){for(const s of['heal','haste'])if(!h.spells.includes(s))h.spells.push(s);}
+  if(t.b.guild)h.mana=Math.max(h.mana,hManaMax(h));}
 function enterTown(h,t,done){
   const me=h.owner===0;
   if(t.owner!==h.owner){
     const def=t.gar;
-    const cap=()=>{t.owner=h.owner;t.gar=[null,null,null,null,null];miniDirty=true;
-      if(me){sfx('win');checkEnd();done();}else{checkEnd();done();}};
+    const cap=()=>{const was=t.owner;t.owner=h.owner;t.gar=[null,null,null,null,null];miniDirty=true;
+      if(me){sfx('win');toast('Замок «'+t.name+'» захвачен!');}
+      else if(was===0)toast('Замок «'+t.name+'» потерян!');
+      else if(visible(t.x,t.y))toast(PLN[h.owner]+' захватили «'+t.name+'»');
+      checkEnd();done();};
     if(armyCount(def)){fightGarrison(h,t,()=>{if(h.alive)cap();else{checkEnd();done();}});}else cap();
     return;}
   // own town
-  if(t.b.guild){h.mana=hManaMax(h);for(const s of['heal','haste'])if(!h.spells.includes(s))h.spells.push(s);}
+  townSpells(h,t);
   if(me){openTown(t);done();}
   else{for(let k=0;k<5;k++){const s=t.gar[k];if(s&&addUnits(h.army,s.u,s.n))t.gar[k]=null;}done();}
 }
-function gainExp(h,e,done){h.exp+=e;levelUps(h,done);}
+function gainExp(h,e,done){h.exp+=Math.round(e*(1+0.05*skLv(h,'lrn')));levelUps(h,done);}
 function levelUps(h,done){
   if(h.lvl<LVL.length-1&&h.exp>=LVL[h.lvl]){h.lvl++;
+    if(typeof levelUpChoice==='function'){levelUpChoice(h,()=>levelUps(h,done));return;}
     const keys=['att','def','pow','kno'],nm={att:'Атака',def:'Защита',pow:'Сила',kno:'Знание'};
     if(h.owner!==0){h[pick(keys)]++;levelUps(h,done);return;}
     const a=pick(keys);let b=pick(keys);while(b===a)b=pick(keys);sfx('win');
@@ -1035,63 +1133,101 @@ function strengthWord(e,m){const r=e/Math.max(1,m);return r<0.35?'слабые':
 function fightHero(a,d,done){
   const go=()=>runBattle({a:{army:a.army,hero:a,owner:a.owner},d:{army:d.army,hero:d,owner:d.owner},terr:tterAt(d.x,d.y),title:d.name},(win,exp)=>{
     const w=win?a:d,l=win?d:a;heroDied(l);gainExp(w,exp,()=>{checkEnd();done();});});
-  if(a.owner===0)dialog('Вражеский герой',[d.name+' стоит на пути.','Сила врага: '+strengthWord(armyVal(d.army,d),armyVal(a.army,a))],[{l:'Атаковать!',f:go},{l:'Отмена',f:done}]);
-  else{toast(a.name+' нападает!');go();}
+  if(a.owner===0)dialog('Вражеский герой',[d.name+' ('+PLN[d.owner]+') стоит на пути.','Сила врага: '+strengthWord(armyVal(d.army,d),armyVal(a.army,a))],[{l:'Атаковать!',f:go},{l:'Отмена',f:done}]);
+  else{if(d.owner===0)toast(a.name+' нападает!');go();}
 }
+function siegeDef(t){return t.b.castle?6:t.b.citadel?4:t.b.fort?2:0;}
 function fightGarrison(h,t,done){
-  const go=()=>runBattle({a:{army:h.army,hero:h,owner:h.owner},d:{army:t.gar,hero:null,owner:t.owner},terr:0,title:'Осада: '+t.name},(win,exp)=>{
+  const go=()=>runBattle({a:{army:h.army,hero:h,owner:h.owner},d:{army:t.gar,hero:null,owner:t.owner,town:t,sdef:siegeDef(t)},terr:0,title:'Осада: '+t.name},(win,exp)=>{
     if(!win)heroDied(h);gainExp(h,win?exp:0,done);});
-  if(h.owner===0)dialog('Осада',['Гарнизон замка '+t.name+' готов к бою.'],[{l:'Штурм!',f:go},{l:'Отмена',f:()=>{done();}}]);
-  else{toast('Враг штурмует '+t.name+'!');go();}
+  if(h.owner===0)dialog('Осада',['Гарнизон замка «'+t.name+'» готов к бою.',siegeDef(t)?'Стены дают защитникам +'+siegeDef(t)+' к защите.':'Стен нет.','Сила: '+strengthWord(armyVal(t.gar,null)*(1+siegeDef(t)*0.05),armyVal(h.army,h))],[{l:'Штурм!',f:go},{l:'Отмена',f:()=>{done();}}]);
+  else{if(t.owner===0)toast('Враг штурмует «'+t.name+'»!');go();}
 }
 function heroDied(h){if(!h.alive)return;h.alive=false;h.army=[null,null,null,null,null];miniDirty=true;
-  if(h.owner===1)G.respawn=G.day+3;checkEnd();}
+  if(h.owner!==0&&visible(h.x,h.y))toast(h.name+' ('+PLN[h.owner]+') повержен');checkEnd();}
+function checkPlayers(){
+  for(const p of G.pl){if(p.out)continue;const o=p.o;
+    if(!myTowns(o).length&&!myHeroes(o).length){p.out=1;
+      for(const m of G.objs)if(m.t==='mine'&&m.owner===o)m.owner=-1;miniDirty=true;
+      if(o!==0){sfx('win');toast('Лорд '+PLG[o]+' повержен!');}}}
+}
 function checkEnd(){
   if(G.over)return;
-  const p=G.heroes[0],pt=G.towns.some(t=>t.owner===0),et=G.towns.some(t=>t.owner===1);
-  if(!p.alive||!pt){G.over=2;}
-  else if(!et&&!G.heroes[1].alive){G.over=1;}
-  else if(!et){G.over=1;}
+  checkPlayers();
+  if(G.pl[0].out)G.over=2;
+  else if(!aiOwners().length)G.over=1;
   if(G.over){try{localStorage.removeItem(SAVEK);}catch(e){}
-    setTimeout(()=>{if(G.over===1){sfx('win');dialog('ПОБЕДА!',['Замок врага пал. Королевство празднует!','Дней прошло: '+G.day],[{l:'В главное меню',f:()=>{scene='title';}}]);}
-      else{sfx('lose');dialog('ПОРАЖЕНИЕ',[!p.alive?'Ваш герой пал в бою.':'Ваш замок захвачен.','Тьма опускается на земли...'],[{l:'В главное меню',f:()=>{scene='title';}}]);}},400);}
+    setTimeout(()=>{if(typeof onGameOver==='function'&&onGameOver(G.over))return;
+      if(G.over===1){sfx('win');dialog('ПОБЕДА!',['Все враждебные лорды повержены. Земли празднуют!','Дней прошло: '+G.day],[{l:'В главное меню',f:()=>{scene='title';}}]);}
+      else{sfx('lose');dialog('ПОРАЖЕНИЕ',['У вас не осталось ни замков, ни героев.','Тьма опускается на земли...'],[{l:'В главное меню',f:()=>{scene='title';}}]);}},400);}
 }
 
+/* ---------------- tavern ---------------- */
+function canHire(o,t){return t&&t.owner===o&&!heroAt(t.x,t.y)&&myHeroes(o).length<HERO_MAX&&t.hired!==G.day&&G.res[o][0]>=HERO_COST;}
+function hireHero(o,t){
+  const f=G.pl[o]?G.pl[o].fac:t.fac;const h=newHero(o,t.x,t.y,f);const us=FAC[f].units;const wk=week();
+  h.army[0]={u:us[0],n:6+wk*2};h.army[1]={u:us[1],n:2+wk};h.mana=hManaMax(h);h.mp=hMpMax(h);h.dir=t.x>MW/2?-1:1;
+  G.res[o][0]-=HERO_COST;t.hired=G.day;G.heroes.push(h);miniDirty=true;return h;}
+
 /* ---------------- enemy AI (adventure) ---------------- */
+let AIO=-1; // owner currently thinking
 function aiTown(t){
-  const res=G.res[1];const order=['d1','d2','hall2','d3','guild','d4','hall3'];
-  if(!t.built)for(const b of order){if(t.b[b])continue;const c=b[0]==='d'?DWC[+b[1]]:BLD[b].cost;const rq=b[0]==='d'?DWREQ[+b[1]]:BLD[b].req;
-    if(rq.every(r=>t.b[r])&&res[0]>=c[0]&&res[1]>=c[1]&&res[2]>=c[2]){for(let k=0;k<3;k++)res[k]-=c[k];t.b[b]=1;t.built=1;}break;}
-  for(let k=4;k>=0;k--){const u=FAC[t.fac].units[k];const n=Math.min(t.av[k],Math.floor(res[0]/U[u].cost));if(n>0&&addUnits(t.gar,u,n)){t.av[k]-=n;res[0]-=n*U[u].cost;}}
+  const res=G.res[t.owner];
+  const order=typeof AI_BUILD!=='undefined'?AI_BUILD:['d1','d2','hall2','d3','guild','d4','hall3'];
+  if(!t.built)for(const b of order){if(t.b[b])continue;const c=bCost(b),rq=bReq(b);
+    if(!rq.every(r=>t.b[r]))continue;
+    if(res[0]>=c[0]&&res[1]>=c[1]&&res[2]>=c[2]){for(let k=0;k<3;k++)res[k]-=c[k];t.b[b]=1;t.built=1;if(b[0]==='d'){const k=+b[1];t.av[k]+=U[FAC[t.fac].units[k]].gr;}}break;}
+  for(let k=4;k>=0;k--){const u=FAC[t.fac].units[k];const n=Math.min(t.av[k],Math.floor((res[0]-(k<2?0:0))/U[u].cost));if(n>0&&addUnits(t.gar,u,n)){t.av[k]-=n;res[0]-=n*U[u].cost;}}
+}
+function aiHire(o){
+  const hs=myHeroes(o);const lim=Math.min(HERO_MAX,2+G.opt.size);
+  for(const t of myTowns(o)){
+    if(!canHire(o,t)||hs.length>=lim)continue;
+    if(!hs.length){const h=hireHero(o,t);for(let k=0;k<5;k++){const s=t.gar[k];if(s&&addUnits(h.army,s.u,s.n))t.gar[k]=null;}hs.push(h);continue;}
+    if(G.day>=3&&G.res[o][0]>=HERO_COST+2500){hs.push(hireHero(o,t));}
+  }
 }
 function aiTurn(done){
-  for(const t of G.towns)if(t.owner===1)aiTown(t);
-  const h=G.heroes[1];
-  if(!h.alive){const t=G.towns.find(t=>t.owner===1);
-    if(t&&G.day>=G.respawn&&armyCount(t.gar)&&!heroAt(t.x,t.y)){Object.assign(h,newHero(1,t.x,t.y));h.lvl=1+Math.floor(G.day/10);h.att+=h.lvl>>1;h.def+=h.lvl>>1;
-      h.army=t.gar;t.gar=[null,null,null,null,null];h.mana=hManaMax(h);}
-    done();return;}
-  let it=0;
-  const step=()=>{if(!h.alive||G.over||++it>6||h.mp<80){done();return;}
+  const os=aiOwners();let k=0;
+  const nextO=()=>{if(G.over||k>=os.length){AIO=-1;done();return;}const o=os[k++];AIO=o;aiOwner(o,nextO);};
+  nextO();
+}
+function aiOwner(o,done){
+  for(const t of myTowns(o))aiTown(t);
+  aiHire(o);
+  const hs=myHeroes(o).sort((a,b)=>armyVal(b.army,b)-armyVal(a.army,a));
+  const claimed=new Set();let i=0;
+  const nh=()=>{if(G.over||i>=hs.length){done();return;}const h=hs[i++];if(!h.alive){nh();return;}aiHero(h,claimed,i===1,nh);};
+  nh();
+}
+function aiHero(h,claimed,main,done){
+  let it=0;const o=h.owner,peace=G.day<=DIFF[G.opt.diff].peace;
+  const step=()=>{if(!h.alive||G.over||++it>7||h.mp<80){done();return;}
     const dj=dijkstra(h),my=armyVal(h.army,h);let best=null,bs=0;
-    const P=G.heroes[0];
-    const consider=(x,y,v,mon)=>{const d=dj.dist[idx(x,y)];if(!isFinite(d)||v<=0)return;
-      {let gv=0;for(const g of guardsOf(x,y))if(g!==mon)gv+=g.n*U[g.u].cost;if(mon)gv+=mon.n*U[mon.u].cost;if(gv&&my<gv*2.2)return;}const s=v/(1+d/450);if(s>bs){bs=s;best=[x,y];}};
-    for(const o of G.objs){if(o.gone)continue;
-      if(o.t==='res')consider(o.x,o.y,o.k==='gold'?o.n:o.n*120);
-      else if(o.t==='chest')consider(o.x,o.y,1200);
-      else if(o.t==='art')consider(o.x,o.y,2500);
-      else if(o.t==='mine'&&o.owner!==1)consider(o.x,o.y,o.k==='gold'?4500:2200);
-      else if(o.t==='shrine'&&!h.spells.includes(o.s))consider(o.x,o.y,1500);
-      else if(o.t==='mon'){const mv=o.n*U[o.u].cost;consider(o.x,o.y,Math.min(3000,mv*0.4),o);}
-      else if(o.t==='town'){
-        if(o.owner===1){const gv=armyVal(o.gar,null);if(gv>my*0.25||(gv>0&&G.day%7<2))consider(o.x,o.y,gv*0.9+500);
-          if(P.alive&&Math.hypot(P.x-o.x,P.y-o.y)<10&&armyVal(P.army,P)>my*0.9)consider(o.x,o.y,9000);}
-        else if(!(P.alive&&P.x===o.x&&P.y===o.y)&&my>armyVal(o.gar,null)*1.4)consider(o.x,o.y,G.day>10?16000:6000);}
+    const foes=G.heroes.filter(q=>q.alive&&q.owner!==o);
+    const consider=(x,y,v,mon)=>{const d=dj.dist[idx(x,y)];if(!isFinite(d)||v<=0)return;const key=idx(x,y);if(claimed.has(key))return;
+      {let gv=0;for(const g of guardsOf(x,y))if(g!==mon)gv+=g.n*U[g.u].cost;if(mon)gv+=mon.n*U[mon.u].cost;if(gv&&my<gv*2.2)return;}
+      // avoid ending next to a much stronger foe
+      for(const f of foes)if(Math.hypot(f.x-x,f.y-y)<4&&armyVal(f.army,f)>my*1.3&&!(f.x===x&&f.y===y))return;
+      const s=v/(1+d/450);if(s>bs){bs=s;best=[x,y];}};
+    for(const ob of G.objs){if(ob.gone)continue;
+      if(ob.t==='res')consider(ob.x,ob.y,ob.k==='gold'?ob.n:ob.n*120);
+      else if(ob.t==='chest')consider(ob.x,ob.y,1200);
+      else if(ob.t==='art')consider(ob.x,ob.y,2500);
+      else if(ob.t==='mine'&&ob.owner!==o&&(ob.owner===-1||!peace))consider(ob.x,ob.y,ob.k==='gold'?4500:2200);
+      else if(ob.t==='shrine'&&!h.spells.includes(ob.s))consider(ob.x,ob.y,1500);
+      else if(ob.t==='mon'){const mv=ob.n*U[ob.u].cost;consider(ob.x,ob.y,Math.min(3000,mv*0.4),ob);}
+      else if(ob.t==='town'){
+        if(ob.owner===o){const gv=armyVal(ob.gar,null);if(main&&(gv>my*0.25||(gv>0&&G.day%7<2)))consider(ob.x,ob.y,gv*0.9+500);
+          for(const f of foes)if(Math.hypot(f.x-ob.x,f.y-ob.y)<10&&armyVal(f.army,f)>my*0.9){consider(ob.x,ob.y,9000);break;}}
+        else{if(peace&&ob.owner!==-1)continue;const occ=foes.find(f=>f.x===ob.x&&f.y===ob.y);if(occ)continue;
+          if(my>armyVal(ob.gar,null)*(1.4+siegeDef(ob)*0.06))consider(ob.x,ob.y,ob.owner===-1?8000:G.day>10?16000:6000);}}
+      else if(typeof aiValue==='function'){const v=aiValue(h,ob);if(v)consider(ob.x,ob.y,v,ob.t==='bank'?null:undefined);}
     }
-    if(P.alive&&my>armyVal(P.army,P)*1.3)consider(P.x,P.y,12000);
+    if(!peace)for(const f of foes)if(my>armyVal(f.army,f)*1.3)consider(f.x,f.y,f.owner===0?12000:9000);
     if(!best){done();return;}
     const path=pathTo(dj,best[0],best[1]);if(!path||!path.length){done();return;}
+    claimed.add(idx(best[0],best[1]));
     const before=h.mp;
     startMove(h,path,()=>{if(h.mp===before){done();return;}step();});
   };
@@ -1159,7 +1295,7 @@ function reach(b,st){
   return out;}
 function pathOf(R,k){const A=R.all||R;const p=[];while(k>=0){p.unshift([k%BC,(k/BC)|0]);k=A.get(k).p;}return p;}
 function attOf(st,b){return U[st.u].a+hAtt(hero(b,st.side));}
-function defOf(st,b){let d=U[st.u].d+hDef(hero(b,st.side))+(st.buf.def||0);if(st.dfd)d=Math.ceil(d*1.3);return d;}
+function defOf(st,b){let d=U[st.u].d+hDef(hero(b,st.side))+(st.buf.def||0)+(b.sides[st.side].sdef||0);if(st.dfd)d=Math.ceil(d*1.3);return d;}
 function dmgRoll(b,a,d,mult,avg){const u=U[a.u];let base;
   if(avg)base=a.n*(u.mn+u.mx)/2;else if(a.n<=20){base=0;for(let i=0;i<a.n;i++)base+=ri(u.mn,u.mx);}else base=a.n*(u.mn+R()*(u.mx-u.mn));
   const A=attOf(a,b),D=defOf(d,b);const k=A>=D?Math.min(4,1+0.05*(A-D)):Math.max(0.3,1-0.025*(D-A));
@@ -1394,20 +1530,21 @@ function drawMap(dt){
   list.sort((a,b)=>a.y-b.y);
   for(const it of list){
     if(it.o){const o=it.o,px=o.x*TS+ox,py=o.y*TS+oy;
-      if(o.t==='town'){if(!dhi('castle',o.owner,px-8,py-14))dspr('castle',o.owner,px-8,py-16);}
+      if(o.t==='town'){if(!dhi(castleKey(o),0,px-8,py-14))dspr('castle',o.owner,px-8,py-16);}
       else if(o.t==='mine'){if(dhiT('mine_'+o.k,0,px,py,false,1)){if(o.owner>=0)flagAt(px+13,py-5,o.owner);}else dspr('mine_'+o.k,o.owner,px,py);}
       else if(o.t==='res'){if(!dhiT('res_'+o.k,0,px,py,false,-1))dspr(o.k,undefined,px,py);}
       else if(o.t==='mon'){const bob=Math.floor((TIME*2+o.x*0.7)%2),fl=(o.x+o.y)%2===0;if(!dhiT('mon_'+o.u,0,px,py,fl,-bob))dspr(o.u,-1,px,py-1-bob,fl);}
       else if(o.t==='chest'||o.t==='shrine'){if(!dhiT(o.t,0,px,py,false,-1))dspr(o.t,undefined,px,py);}
       else if(o.t==='art'){if(!dhiT('artifact',0,px,py-Math.round(Math.sin(TIME*3+o.x)),false,-1))dspr('art',undefined,px,py);if((TIME*3+o.x)%2<0.4){ctx.fillStyle='#fff';ctx.fillRect(px+4+Math.floor(hash2(o.x,Math.floor(TIME*3),1)*8),py+1,1,1);}}
-    }else{const h=it.h;if(h.owner===1&&!visible(h.x,h.y))continue;const mv=MV&&MV.h===h;const bob=mv?Math.floor(TIME*12)%2:0;
+    }else{const h=it.h;if(h.owner!==0&&!visible(h.x,h.y))continue;const mv=MV&&MV.h===h;const bob=mv?Math.floor(TIME*12)%2:0;
       const t=townAt(h.x,h.y);if(t&&!mv)continue;
-      if(!dhiT('hero',h.owner,it.px+ox,it.py+oy,h.dir<0,-bob))dspr('hero',h.owner,it.px+ox,it.py+oy-2-bob,h.dir<0);}
+      if(!dhiT(heroKey(h),0,it.px+ox,it.py+oy,h.dir<0,-bob))dspr('hero',h.owner,it.px+ox,it.py+oy-2-bob,h.dir<0);
+      if(h===curHero()&&myHeroes(0).length>1&&!mv){const ax=it.px+ox+8,ay=it.py+oy-16+Math.round(Math.sin(TIME*5));ctx.fillStyle='#1a1420';ctx.fillRect(ax-3,ay-1,7,3);ctx.fillRect(ax-1,ay+2,3,2);ctx.fillStyle='#f8d850';ctx.fillRect(ax-2,ay,5,1);ctx.fillRect(ax-1,ay+1,3,1);ctx.fillRect(ax,ay+2,1,1);}}
   }
   // heroes standing in towns: small flag marker
   for(const h of G.heroes)if(h.alive){const t=townAt(h.x,h.y);if(t&&!(MV&&MV.h===h)&&(h.owner===0||visible(h.x,h.y))){const px=h.x*TS+ox,py=h.y*TS+oy;dspr('hero',h.owner,px+4,py+1,h.dir<0);}}
   // path
-  if(SEL&&SEL.path&&!MV){const h=G.heroes[0];let mp=h.mp,cx=h.x,cy=h.y;
+  if(SEL&&SEL.path&&!MV&&curHero()){const h=curHero();let mp=h.mp,cx=h.x,cy=h.y;
     SEL.path.forEach((n,i)=>{const x=n%MW,y=(n/MW)|0;const c=Math.round(tcost(n)*(x!==cx&&y!==cy?1.414:1));mp-=c;cx=x;cy=y;const ok=mp>=0;
       const px=x*TS+ox+6,py=y*TS+oy+6;
       if(i===SEL.path.length-1){ctx.fillStyle='#1a1420';ctx.fillRect(px-2,py-2,8,8);ctx.fillStyle=ok?'#68e048':'#e84838';ctx.fillRect(px-1,py-1,6,6);ctx.fillStyle='#fff';ctx.fillRect(px,py,2,2);}
@@ -1424,7 +1561,7 @@ function drawMap(dt){
   ctx.restore();
   {const bx=vw-16,by=TOPH+3;btn(bx,by,13,13,'+',()=>setZoom(ZM+1/Math.max(1,K)),{sz:7,dis:ZM>=zSnap(9)-1e-6});btn(bx,by+15,13,13,'-',()=>setZoom(ZM-1/Math.max(1,K)),{sz:7,dis:ZM<=zSnap(0)+1e-6});}
   if(INFO){const isz=tw(INFO,5)+10>vw-4?4:5;const w=Math.min(vw-2,tw(INFO,isz)+10);const x=Math.floor((vw-w)/2),iy=TOPH+vh-17;frame(x,iy,w,13,'dark');T(INFO,x+5,iy+4+(5-isz)/2,'#f4f0e0',isz);}
-  if(phase==='ai'){const s='Ход противника...';const w=tw(s,6)+16;frame(Math.floor((vw-w)/2),TOPH+20,w,16,'dark');T(s,vw/2,TOPH+25,'#e86060',6,'center');}
+  if(phase==='ai'){const s=AIO>0?'Ход: '+PLN[AIO]+'...':'Ход противника...';const w=tw(s,6)+16;frame(Math.floor((vw-w)/2),TOPH+20,w,16,'dark');T(s,vw/2,TOPH+25,'#e86060',6,'center');}
 }
 function drawTop(){
   ctx.fillStyle='#120a06';ctx.fillRect(0,0,W,TOPH);ctx.fillStyle='#4a3020';ctx.fillRect(0,0,W,TOPH-1);grain(1,0,W-2,TOPH-2,'#563a26','#3e281a');ctx.fillStyle='#c89448';ctx.fillRect(0,TOPH-2,W,1);ctx.fillRect(0,0,W,0.5);
@@ -1445,7 +1582,7 @@ function drawMini(mx,my,mw){
   const mh=Math.round(mw*MH/MW);
   ctx.fillStyle='#120a06';ctx.fillRect(mx-2,my-2,mw+4,mh+4);ctx.fillStyle='#c89448';ctx.fillRect(mx-1,my-1,mw+2,mh+2);ctx.drawImage(MINI,0,0,MW,MH,mx,my,mw,mh);
   const sx=mw/MW,sy=mh/MH;
-  for(const h of G.heroes)if(h.alive&&(h.owner===0||visible(h.x,h.y))){ctx.fillStyle=h.owner?'#ff6060':'#ffffff';ctx.fillRect(mx+h.x*sx-1,my+h.y*sy-1,3,3);}
+  for(const h of G.heroes)if(h.alive&&(h.owner===0||visible(h.x,h.y))){ctx.fillStyle=h.owner?TEAMC[String(h.owner)][0]:'#ffffff';ctx.fillRect(mx+h.x*sx-1,my+h.y*sy-1,3,3);}
   for(const t of G.towns)if(G.fog[idx(t.x,t.y)]){ctx.fillStyle=TEAMC[String(t.owner)][0];ctx.fillRect(mx+t.x*sx-2,my+t.y*sy-2,4,4);}
   ctx.strokeStyle='#f8e8c0';ctx.lineWidth=0.6;ctx.strokeRect(mx+Math.max(0,camX)/TS*sx,my+Math.max(0,camY)/TS*sy,Math.min(MW,CW()/TS)*sx,Math.min(MH,CH()/TS)*sy);
   region(mx,my,mw,mh,(px,py)=>{camX=(px-mx)/sx*TS-CW()/2;camY=(py-my)/sy*TS-CH()/2;clampCam();});
@@ -1455,10 +1592,11 @@ function drawSlot(x,y,w,h,s,sel,team){frame(x,y,w,h,sel?'sel':'slot');if(s){cons
 function drawPanel(){
   if(PORT())return drawPanelP();
   const x0=W-PW;frame(x0,TOPH-1,PW,H-TOPH+1,'panel');
-  let y=drawMini(W-PW+3,TOPH+2,PW-5)+3;const h=G.heroes[0];
-  if(h.alive){
-    frame(x0+2,y,PW-4,22,'dark');(dhi('hero',0,x0+4,y+3-1)||dspr('hero',0,x0+4,y+3));T(h.name.split(' ')[1]||h.name,x0+22,y+4,'#f8d850',5);T('Ур.'+h.lvl,x0+22,y+12,'#c8c0b0',5);
+  let y=drawMini(W-PW+3,TOPH+2,PW-5)+3;const h=curHero();
+  if(h){
+    frame(x0+2,y,PW-4,22,'dark');(dhi(heroKey(h),0,x0+4,y+3-1)||dspr('hero',0,x0+4,y+3));{const nm=shortName(h);T(nm,x0+22,y+4,'#f8d850',tw(nm,5)>PW-38?4:5);}T('Ур.'+h.lvl,x0+22,y+12,'#c8c0b0',5);
     region(x0+2,y,PW-4,22,()=>{OV='hero';heroSlotSel=-1;});
+    if(myHeroes(0).length>1)btn(x0+PW-14,y+11,11,10,'>',()=>nextHero(),{sz:4});
     // MP & mana bars
     const bw=PW-8;ctx.fillStyle='#0a0808';ctx.fillRect(x0+4,y+23,bw,5);ctx.fillStyle='#e0b040';ctx.fillRect(x0+5,y+24,Math.round((bw-2)*clamp(h.mp/hMpMax(h),0,1)),1.5);
     ctx.fillStyle='#4c80e8';ctx.fillRect(x0+5,y+26,Math.round((bw-2)*clamp(h.mana/Math.max(1,hManaMax(h)),0,1)),1.5);
@@ -1466,9 +1604,9 @@ function drawPanel(){
     const sw=Math.floor((PW-5)/3);
     for(let i=0;i<5;i++){const s=h.army[i];const sx=x0+3+(i%3)*sw+(i>2?Math.floor(sw/2):0),sy=y+Math.floor(i/3)*20;drawSlot(sx,sy,sw-1,19,s,false,0);region(sx,sy,sw-1,19,()=>{OV='hero';heroSlotSel=-1;});}
     y+=42;
-  }
+  }else{frame(x0+2,y,PW-4,30,'dark');T('Нет героя',x0+PW/2,y+5,'#f8d850',4,'center');T('Наймите',x0+PW/2,y+13,'#c8c0b0',4,'center');T('в таверне',x0+PW/2,y+20,'#c8c0b0',4,'center');y+=33;}
   const by=Math.max(y,H-31);
-  const t=G.towns.find(t=>t.owner===0);
+  const t=panelTown();
   btn(x0+3,by,PW-6,14,'Замок',()=>{if(t)openTown(t);},{dis:!t||phase!=='player'});
   btn(x0+3,by+15,PW-6,15,'Конец дня',()=>endDay(),{dis:phase!=='player'||!!MV,c:'#f8d850'});
 }
@@ -1476,31 +1614,38 @@ function dateStr(){const m=Math.floor((G.day-1)/28)+1,wk=Math.floor(((G.day-1)%2
 function drawPanelP(){
   const y0=H-PB;frame(0,y0,W,PB,'panel');
   const mw=Math.min(70,Math.floor(W*0.3));drawMini(6,y0+6,mw-3);
-  const x1=mw+8,rw=W-x1-3,h=G.heroes[0];
-  if(h.alive){
-    frame(x1,y0+3,rw,20,'dark');(dhi('hero',0,x1+2,y0+5-1)||dspr('hero',0,x1+2,y0+5));T(h.name.split(' ')[1]||h.name,x1+20,y0+6,'#f8d850',5);T('Ур.'+h.lvl,x1+20,y0+13,'#c8c0b0',4);
-    T(dateStr(),x1+rw-4,y0+13,'#f4f0e0',4,'right');
+  const x1=mw+8,rw=W-x1-3,h=curHero();
+  if(h){
+    frame(x1,y0+3,rw,20,'dark');(dhi(heroKey(h),0,x1+2,y0+5-1)||dspr('hero',0,x1+2,y0+5));{const nm=shortName(h);T(nm,x1+20,y0+6,'#f8d850',tw(nm,5)>rw-58?4:5);}T('Ур.'+h.lvl,x1+20,y0+13,'#c8c0b0',4);
+    T(dateStr(),x1+rw-4,y0+14,'#f4f0e0',4,'right');
     region(x1,y0+3,rw,20,()=>{OV='hero';heroSlotSel=-1;});
+    const nh=myHeroes(0).length;if(nh>1)btn(x1+rw-30,y0+4,28,9,(myHeroes(0).indexOf(h)+1)+'/'+nh+' >',()=>nextHero(),{sz:4});
     ctx.fillStyle='#0a0808';ctx.fillRect(x1,y0+24,rw,5);ctx.fillStyle='#e0b040';ctx.fillRect(x1+1,y0+25,Math.round((rw-2)*clamp(h.mp/hMpMax(h),0,1)),1.5);
     ctx.fillStyle='#4c80e8';ctx.fillRect(x1+1,y0+27,Math.round((rw-2)*clamp(h.mana/Math.max(1,hManaMax(h)),0,1)),1.5);
     const sw=Math.floor(rw/5);
     for(let i=0;i<5;i++){const sx=x1+i*sw;drawSlot(sx,y0+31,sw-1,19,h.army[i],false,0);region(sx,y0+31,sw-1,19,()=>{OV='hero';heroSlotSel=-1;});}
   }
-  const t=G.towns.find(t=>t.owner===0),b1=Math.floor(rw*0.42);
+  else{frame(x1,y0+3,rw,46,'dark');T('Нет героя',x1+rw/2,y0+10,'#f8d850',5,'center');T('Наймите героя в таверне замка',x1+rw/2,y0+22,'#c8c0b0',4,'center');T(dateStr(),x1+rw/2,y0+34,'#f4f0e0',4,'center');}
+  const t=panelTown(),b1=Math.floor(rw*0.42);
   btn(x1,y0+52,b1,17,'Замок',()=>{if(t)openTown(t);},{dis:!t||phase!=='player'});
   btn(x1+b1+2,y0+52,rw-b1-2,17,'Конец дня',()=>endDay(),{dis:phase!=='player'||!!MV,c:'#f8d850'});
 }
+function shortName(h){const p=h.name.split(' ');return p.length>1&&(p[0]==='Сэр'||p[0]==='Леди'||p[0]==='Дама')?p.slice(1).join(' '):h.name;}
+function nextHero(){const hs=myHeroes(0);if(!hs.length)return;const i=hs.indexOf(curHero());const h=hs[(i+1)%hs.length];G.sel=G.heroes.indexOf(h);SEL=null;INFO=null;invalidatePath();centerOn(h.x,h.y);sfx('click');}
+function selectHero(h){G.sel=G.heroes.indexOf(h);SEL=null;invalidatePath();sfx('click');}
+function panelTown(){const h=curHero();const t=h&&townAt(h.x,h.y);if(t&&t.owner===0)return t;return myTowns(0)[0];}
 function endDay(){if(phase!=='player'||MV||G.over)return;
-  const h=G.heroes[0];
   phase='ai';SEL=null;INFO=null;sfx('click');
-  setTimeout(()=>aiTurn(()=>{newDay();phase='player';revealAll();invalidatePath();if(G.heroes[0].alive&&!G.over){const h=G.heroes[0];centerOn(h.x,h.y);}
+  setTimeout(()=>aiTurn(()=>{newDay();phase='player';revealAll();invalidatePath();if(!G.over){const h=curHero();if(h)centerOn(h.x,h.y);}
     toast('День '+G.day);saveGame();checkEnd();}),250);}
 
 function mapTap(px,py){
   if(phase!=='player'||MV||G.over)return;
   if(px>=VW()||py<TOPH||py>=TOPH+VH())return;
   const[wx,wy]=s2w(px,py);const tx=Math.floor(wx/TS),ty=Math.floor(wy/TS);if(tx<0||ty<0||tx>=MW||ty>=MH)return;
-  const h=G.heroes[0];if(!h.alive)return;
+  const h=curHero();
+  {const oh=heroAt(tx,ty);if(oh&&oh.owner===0&&oh!==h){selectHero(oh);INFO=oh.name;return;}}
+  if(!h){INFO=G.fog[idx(tx,ty)]?describe(tx,ty):'Неизведанные земли';const t=townAt(tx,ty);if(t&&t.owner===0)openTown(t);return;}
   if(tx===h.x&&ty===h.y){const t=townAt(tx,ty);if(t&&t.owner===0)openTown(t);else{OV='hero';heroSlotSel=-1;}SEL=null;return;}
   if(!G.fog[idx(tx,ty)]){INFO='Неизведанные земли';SEL=null;return;}
   INFO=describe(tx,ty);
@@ -1517,11 +1662,12 @@ function mapTap(px,py){
 }
 function describe(x,y){
   const t=townAt(x,y);const h=heroAt(x,y);
-  if(h&&h.owner===1)return h.name+' (враг), ур.'+h.lvl;
-  if(t)return 'Замок «'+t.name+'» — '+(t.owner===0?'ваш':'вражеский');
+  if(h&&h.owner!==0)return h.name+' ('+PLN[h.owner]+'), ур.'+h.lvl;
+  if(h)return h.name+', ур.'+h.lvl;
+  if(t)return 'Замок «'+t.name+'» — '+(t.owner===0?'ваш':t.owner<0?'нейтральный':PLG[t.owner]);
   const o=objAt(x,y);
   if(o){if(o.t==='mon')return U[o.u].n+': '+qty(o.n).toLowerCase();
-    if(o.t==='mine')return(o.k==='gold'?'Золотая шахта':o.k==='wood'?'Лесопилка':'Рудник')+(o.owner===0?' (ваша)':o.owner===1?' (враг)':' (ничья)');
+    if(o.t==='mine')return(o.k==='gold'?'Золотая шахта':o.k==='wood'?'Лесопилка':'Рудник')+(o.owner===0?' (ваша)':o.owner>0?' ('+PLG[o.owner]+')':' (ничья)');
     if(o.t==='res')return(o.k==='gold'?'Золото':o.k==='wood'?'Дерево':'Руда');
     if(o.t==='chest')return'Сундук с сокровищами';if(o.t==='art')return'Артефакт';if(o.t==='shrine')return'Святилище магии';}
   const g=guardsOf(x,y);if(g.length)return'Охраняется: '+U[g[0].u].n;
@@ -1583,15 +1729,26 @@ function drawTown(){
   fsBtn(W-72,by,16,14);
   btn(W-52,by,48,14,'Выход',()=>{scene='map';townCur=null;slotSel=null;invalidatePath();sfx('click');});
   if(t.b.market)btn(W-104,by,48,14,'Рынок',()=>market());
-  if(!P)T('Тап по отряду, затем по ячейке — переместить',6,by+5,'#807060',4);
+  btn(W-156,by,50,14,'Таверна',()=>tavern(t),{dis:t.owner!==0});
+  const mt=myTowns(0);let hx0=6;
+  if(mt.length>1){const sw2=d=>{const i=mt.indexOf(t);townCur=mt[(i+d+mt.length)%mt.length];slotSel=null;sfx('click');};
+    if(P){btn(W-36,2,16,11,'<',()=>sw2(-1),{sz:5});btn(W-18,2,16,11,'>',()=>sw2(1),{sz:5});}
+    else{btn(4,by,16,14,'<',()=>sw2(-1),{sz:5});btn(22,by,16,14,'>',()=>sw2(1),{sz:5});hx0=42;}}
+  if(!P){const hs='Тап по отряду, затем по ячейке';if(hx0+tw(hs,4)<W-160)T(hs,hx0,by+5,'#807060',4);}
 }
+function tavern(t){
+  const o=0,n=myHeroes(o).length,f=G.pl[o].fac;
+  const why=heroAt(t.x,t.y)?'Ворота заняты героем — выведите его из замка.':n>=HERO_MAX?'У вас уже '+HERO_MAX+' героя — это предел.':t.hired===G.day?'Сегодня здесь уже нанимали.':G.res[o][0]<HERO_COST?'Не хватает золота.':'';
+  dialog('Таверна «'+t.name+'»',['Странствующий '+(f?'вождь':'рыцарь')+' готов служить за '+HERO_COST+' золота.','С ним придёт небольшой отряд. Героев: '+n+'/'+HERO_MAX+'.',why].filter(Boolean),[
+    {l:'Нанять ('+HERO_COST+'з)',dis:!canHire(o,t),f:()=>{const h=hireHero(o,t);G.sel=G.heroes.indexOf(h);sfx('coin');toast(h.name+' к вашим услугам!');}},
+    {l:'Уйти'}]);}
 function slotTap(arr,i,other){
   if(!slotSel){if(arr[i]){slotSel={a:arr,i};sfx('click');}return;}
   const A=slotSel.a,j=slotSel.i;slotSel=null;
   if(A===arr&&j===i)return;
   const src=A[j],dst=arr[i];
-  const ha=G.heroes[0].army;
-  if(A===ha&&arr!==ha&&armyCount(ha)===1&&(!dst||dst.u===src.u)){toast('Герой не может остаться без армии');sfx('err');return;}
+  const ha=G.heroes.some(q=>q.alive&&q.army===A)?A:null;
+  if(ha&&arr!==ha&&armyCount(ha)===1&&(!dst||dst.u===src.u)){toast('Герой не может остаться без армии');sfx('err');return;}
   if(dst&&dst.u===src.u){dst.n+=src.n;A[j]=null;}else{A[j]=dst||null;arr[i]=src;}
   sfx('click');
 }
@@ -1607,8 +1764,8 @@ function market(){
 
 /* ---------------- hero window ---------------- */
 function drawHero(){
-  const h=G.heroes[0];HIT=[];frame(0,0,W,H);const P=PORT();let y=P?6:Math.floor((H-180)/2);
-  frame(6,y+6,38,38,'dark');ctx.save();ctx.translate(9,y+9);ctx.scale(2,2);(dhi('hero',0,0,0-1)||dspr('hero',0,0,0));ctx.restore();
+  const h=curHero();HIT=[];if(!h){OV=null;return;}frame(0,0,W,H);const P=PORT();let y=P?6:Math.floor((H-180)/2);
+  frame(6,y+6,38,38,'dark');ctx.save();ctx.translate(9,y+9);ctx.scale(2,2);(dhi(heroKey(h),0,0,0-1)||dspr('hero',0,0,0));ctx.restore();
   T(h.name,50,y+7,'#f8d850',tw(h.name,8)>W-56?6:8);T('Уровень '+h.lvl+'   Опыт '+h.exp+' / '+(LVL[h.lvl]||'—'),50,y+18,'#c8c0b0',tw('Уровень 10   Опыт 10000 / 10000',5)>W-56?4:5);
   const st=[['ic_att','Атака',hAtt(h)],['ic_def','Защита',hDef(h)],['ic_pow','Сила',hPow(h)],['ic_kno','Знание',hKno(h)]];
   const sx0=P?8:50,sy0=P?y+50:y+27,sdx=Math.floor((W-sx0-6)/4);
@@ -1650,7 +1807,9 @@ function help(){dialog('Как играть',[
   'Захватывайте шахты и лесопилки, собирайте ресурсы, сундуки и артефакты. Монстры охраняют соседние клетки.',
   'В замке стройте здания (одно в день) и нанимайте войска. Новые войска приходят каждую неделю.',
   'В бою: тап по гексу — ход, по врагу — атака (с той стороны, куда тапнули). Стрелки стреляют издалека.',
-  'Цель: захватите вражеский замок «Чёрный Клык». Не потеряйте героя и свой замок!'],[{l:'Понятно'}]);}
+  'Наймите в таверне замка до '+HERO_MAX+' героев. Переключайтесь стрелкой на панели или тапом по герою.',
+  'Нейтральные замки охраняются гарнизоном — захватите их ради дохода и войск.',
+  'Цель: победить всех вражеских лордов (отнять все замки и разбить героев). Без замков 7 дней — поражение.'],[{l:'Понятно'}]);}
 
 /* ---------------- battle rendering ---------------- */
 const SIL={};
@@ -1670,13 +1829,13 @@ function drawBattle(dt){
   for(const s of b.st){const v=b.vis[s.id];if(!v.alive)continue;L.push({y:v.y,f:()=>{
     const x=v.x+v.ox,y=v.y+v.oy;const flip=v.flip!==undefined?v.flip:s.side===1;
     ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(Math.round(x-6),Math.round(y+3),12,2);ctx.fillRect(Math.round(x-4),Math.round(y+2),8,4);
-    {const tc=TEAMC[s.side?'1':'0'][0];ctx.globalAlpha=0.35;ctx.fillStyle=tc;ctx.beginPath();ctx.ellipse(x,y+4,8,2.6,0,0,7);ctx.fill();ctx.globalAlpha=1;}
+    {const tc=TEAMC[String(B.sides[s.side].owner)][0];ctx.globalAlpha=0.35;ctx.fillStyle=tc;ctx.beginPath();ctx.ellipse(x,y+4,8,2.6,0,0,7);ctx.fill();ctx.globalAlpha=1;}
     const hn='b_'+s.u+'_'+((v.at||0)>TIME?'atk':'idle'),hc=hi(hn,0);
     if(hc){const hx=x-hc.width/4,hy=y+5-hc.height/2;dhi(hn,0,hx,hy,flip);if(v.fl>0&&Math.floor(v.fl*20)%2===0){ctx.globalAlpha=0.8;dspr2s(hiSil(hn),hx,hy,flip);ctx.globalAlpha=1;}}
     else{dspr(s.u,s.side?1:0,x-8,y-12,flip);
     if(v.fl>0&&Math.floor(v.fl*20)%2===0){ctx.globalAlpha=0.8;dspr2(sil(s.u),x-8,y-12,flip);ctx.globalAlpha=1;}}
     const ns=String(v.n);const bw=Math.max(10,tw(ns,4)+4);const bx=Math.round(x+11-bw),by=Math.round(y+5);
-    ctx.fillStyle='#1a1420';ctx.fillRect(bx-1,by-1,bw+2,8);ctx.fillStyle=TEAMC[s.side?'1':'0'][1];ctx.fillRect(bx,by,bw,6);T(ns,bx+bw/2,by+1,'#fff',4,'center',0);}});}
+    ctx.fillStyle='#1a1420';ctx.fillRect(bx-1,by-1,bw+2,8);ctx.fillStyle=TEAMC[String(B.sides[s.side].owner)][1];ctx.fillRect(bx,by,bw,6);T(ns,bx+bw/2,by+1,'#fff',4,'center',0);}});}
   L.sort((a,b)=>a.y-b.y);for(const l of L)l.f();
   // fx
   for(const f of b.fx){const p=f.t/f.d;
@@ -1699,7 +1858,7 @@ function drawBattle(dt){
   }
   // queue strip
   const q=queue(b,Math.min(12,Math.floor((W-24)/20)));const qx=Math.max(2,Math.floor((W-18-q.length*20)/2));
-  q.forEach((s,i)=>{frame(qx+i*20,1,19,19,i===0?'sel':'slot');ctx.fillStyle=TEAMC[s.side?'1':'0'][0];ctx.fillRect(qx+i*20+2,2+16,15,1);{const qc=hi('b_'+s.u+'_idle',0);if(qc){const sc=Math.min(1,30/qc.height,34/qc.width)/2;const w2=qc.width*sc,h2=qc.height*sc;if(s.side===1){ctx.save();ctx.translate(qx+i*20+9.5+w2/2,0);ctx.scale(-1,1);ctx.drawImage(qc,0,18-h2,w2,h2);ctx.restore();}else ctx.drawImage(qc,qx+i*20+9.5-w2/2,18-h2,w2,h2);}else dspr(s.u,s.side?1:0,qx+i*20+2,2,s.side===1);}});
+  q.forEach((s,i)=>{frame(qx+i*20,1,19,19,i===0?'sel':'slot');ctx.fillStyle=TEAMC[String(B.sides[s.side].owner)][0];ctx.fillRect(qx+i*20+2,2+16,15,1);{const qc=hi('b_'+s.u+'_idle',0);if(qc){const sc=Math.min(1,30/qc.height,34/qc.width)/2;const w2=qc.width*sc,h2=qc.height*sc;if(s.side===1){ctx.save();ctx.translate(qx+i*20+9.5+w2/2,0);ctx.scale(-1,1);ctx.drawImage(qc,0,18-h2,w2,h2);ctx.restore();}else ctx.drawImage(qc,qx+i*20+9.5-w2/2,18-h2,w2,h2);}else dspr(s.u,s.side?1:0,qx+i*20+2,2,s.side===1);}});
   fsBtn(W-17,2,15,15);
   // bottom bar
   const BH=BBH(),P=BTR(),by=H-BH;ctx.fillStyle='rgba(20,14,16,.85)';ctx.fillRect(0,by,W,BH);ctx.fillStyle='#8a6a48';ctx.fillRect(0,by,W,1);
@@ -1738,7 +1897,7 @@ function drawTitle(){
     T('пошаговая стратегия',cx,44,'#c8c0b0',5,'center');y=112;}
   const bw=P?Math.min(150,W-40):110,bh=P?20:15,bx=Math.floor(cx-bw/2),st=bh+(P?5:3),bs=P?6:5;
   if(hasSave()){btn(bx,y,bw,bh,'Продолжить',()=>{loadGame();},{sz:bs});y+=st;}
-  btn(bx,y,bw,bh,'Новая игра',()=>{newGame();},{sz:bs});y+=st;
+  btn(bx,y,bw,bh,'Новая игра',()=>{setupGame();},{sz:bs});y+=st;
   btn(bx,y,bw,bh,'Как играть',()=>help(),{sz:bs});
   T('v1.1 · мышь или тач',W-4,H-8,'#6a6070',4,'right');
   fsBtn(W-20,4,16,14);
@@ -1800,10 +1959,25 @@ setInterval(musicTick,100);
 /* ---------------- save / load ---------------- */
 function saveGame(){if(!G||G.over)return;try{localStorage.setItem(SAVEK,JSON.stringify(G));}catch(e){}}
 function startScene(){rebuildOcc();buildTerrain();miniDirty=true;revealAll();phase='player';MV=null;SEL=null;INFO=null;DJ=null;OV=null;DLG=[];B=null;
-  const h=G.heroes[0];centerOn(h.x,h.y);scene='map';music('map');}
-function loadGame(){try{G=JSON.parse(localStorage.getItem(SAVEK));G.towns=G.objs.filter(o=>o.t==='town');startScene();toast('Игра загружена. День '+G.day);}catch(e){toast('Не удалось загрузить');}}
-function newGame(){genMap((Math.random()*1e9)|0);startScene();
-  dialog('Владыки Пикселей',['Сэр Альдрик, орды Гром-Каана собираются в замке «Чёрный Клык» на северо-востоке.','Соберите армию, захватите шахты и возьмите вражеский замок!'],[{l:'В путь!'},{l:'Как играть',f:help}]);saveGame();}
+  const h=curHero(),t=myTowns(0)[0];if(h)centerOn(h.x,h.y);else if(t)centerOn(t.x,t.y);scene='map';music('map');}
+function loadGame(){try{G=JSON.parse(localStorage.getItem(SAVEK));MW=G.mw;MH=G.mh;G.towns=G.objs.filter(o=>o.t==='town');startScene();toast('Игра загружена. День '+G.day);}catch(e){toast('Не удалось загрузить');}}
+let LASTOPT={size:0,ais:1,diff:1,fac:0};try{Object.assign(LASTOPT,JSON.parse(localStorage.getItem('pixelLordsOpt')||'{}'));}catch(_){}
+function newGame(opt){opt=opt||LASTOPT;try{localStorage.setItem('pixelLordsOpt',JSON.stringify(opt));}catch(_){}
+  genMap((Math.random()*1e9)|0,opt);startScene();
+  const me=curHero(),n=aiOwners().length,tn=myTowns(0)[0];
+  dialog('Владыки Пикселей',[me.name+', вы правите замком «'+tn.name+'».',n===1?'Соседний лорд собирает армию. Он не нападёт первые '+DIFF[opt.diff].peace+' дн., но потом — берегитесь.':'Ещё '+n+' лорда делят эти земли и воюют со всеми. Первые '+DIFF[opt.diff].peace+' дн. они не нападают.','Захватывайте шахты и нейтральные замки, нанимайте героев. Победит последний лорд!'],[{l:'В путь!'},{l:'Как играть',f:help}]);saveGame();}
+function setupGame(){const o=Object.assign({},LASTOPT);
+  const fin=()=>newGame(o);
+  const fac=()=>dialog('Ваша фракция',['Королевство — крепкая пехота, рыцари и монахи.','Орда — быстрые волки, орки и тролли.'],[
+    {l:'Королевство'+(o.fac===0?' ✓':''),f:()=>{o.fac=0;fin();}},{l:'Орда'+(o.fac===1?' ✓':''),f:()=>{o.fac=1;fin();}},{l:'Назад',f:diff}]);
+  const diff=()=>dialog('Сложность',['Лёгкая: враги без бонусов, мир 14 дней.','Нормальная: +400 золота врагам, мир 7 дней.','Сложная: +900 золота врагам, мир 4 дня.'],
+    DIFF.map((d,i)=>({l:d.n+(o.diff===i?' ✓':''),f:()=>{o.diff=i;fac();}})).concat([{l:'Назад',f:ais}]));
+  const ais=()=>{const mx=SIZES[o.size].maxAi;o.ais=Math.min(o.ais,mx);dialog('Противники',['Сколько вражеских лордов? Они воюют и с вами, и друг с другом.'],
+    [1,2,3].filter(k=>k<=mx).map(k=>({l:k+(k===1?' лорд':' лорда')+(o.ais===k?' ✓':''),f:()=>{o.ais=k;diff();}})).concat([{l:'Назад',f:size}]));};
+  const size=()=>dialog('Новая игра: карта',['Малая 40×32 — партия на вечер.','Средняя 56×44 — больше замков и сокровищ.','Большая 72×56 — долгая кампания на несколько дней.'],
+    SIZES.map((z,i)=>({l:z.n+(o.size===i?' ✓':''),f:()=>{o.size=i;ais();}})).concat([{l:'Отмена'}]));
+  size();}
+
 
 /* ---------------- input ---------------- */
 let ptr=null,PTRS=new Map(),pinch=null;
@@ -1841,8 +2015,8 @@ addEventListener('keydown',e=>{initAudio();KEYS[e.key]=1;
   if(e.key==='Escape'){if(DLG.length){const d=DLG[0];const c=d.buttons[d.buttons.length-1];if(d.buttons.length>1||!c.f){DLG.shift();c.f&&c.f();}}else if(OV)OV=null;else if(scene==='town'){scene='map';invalidatePath();}else if(scene==='map')OV='menu';}
   if(e.key==='Enter'&&DLG.length&&DLG[0].buttons.length===1){const d=DLG.shift();d.buttons[0].f&&d.buttons[0].f();}
   if(DLG.length||OV)return;
-  if(scene==='map'){if(e.key==='e'||e.key==='у')endDay();if(e.key==='+'||e.key==='=')setZoom(ZM+1/Math.max(1,K));if(e.key==='-'||e.key==='_')setZoom(ZM-1/Math.max(1,K));if(e.key==='t'||e.key==='е'){const t=G.towns.find(t=>t.owner===0);if(t&&phase==='player')openTown(t);}if(e.key==='h'||e.key==='р'){OV='hero';heroSlotSel=-1;}
-    if(e.key===' '&&G.heroes[0].alive)centerOn(G.heroes[0].x,G.heroes[0].y);}
+  if(scene==='map'){if(e.key==='e'||e.key==='у')endDay();if(e.key==='+'||e.key==='=')setZoom(ZM+1/Math.max(1,K));if(e.key==='-'||e.key==='_')setZoom(ZM-1/Math.max(1,K));if(e.key==='t'||e.key==='е'){const t=panelTown();if(t&&phase==='player')openTown(t);}if(e.key==='h'||e.key==='р'){OV='hero';heroSlotSel=-1;}
+    if(e.key===' '&&curHero())centerOn(curHero().x,curHero().y);if(e.key==='Tab'){e.preventDefault();nextHero();}}
   if(scene==='battle'&&playerTurn()&&!busy()){const st=B.cur;if(e.key==='w'||e.key==='ц')act(B,st,{k:'wait'});if(e.key==='d'||e.key==='в')act(B,st,{k:'defend'});}
   if(scene==='battle'&&(e.key==='a'||e.key==='ф'))B.auto=!B.auto;
   if(e.key==='m'||e.key==='ь')setMute(!MUTED);
@@ -1882,7 +2056,7 @@ function frameBody(now){
   HIT=[];
   if(scene==='title')drawTitle();
   else if(scene==='map'||scene==='town'){
-    if(!DLG.length&&!OV){for(let i=0;i<(MV&&MV.h.owner===1?4:1);i++)stepMove(dt);}
+    if(!DLG.length&&!OV){for(let i=0;i<60&&MV;i++){const ai=MV.h.owner!==0,vis=mvVisible();stepMove(dt);if(!ai||(vis&&i>=3))break;if(vis)continue;}}
     if(MV&&MV.h.owner===0){const h=MV.h;const[px,py]=heroPos(h);const tx=px+8-CW()/2,ty=py+8-CH()/2;camX+=(tx-camX)*Math.min(1,dt*6);camY+=(ty-camY)*Math.min(1,dt*6);clampCam();}
     if(scene==='map'){if(KEYS.ArrowLeft)camX-=200*dt;if(KEYS.ArrowRight)camX+=200*dt;if(KEYS.ArrowUp)camY-=200*dt;if(KEYS.ArrowDown)camY+=200*dt;if(KEYS.ArrowLeft||KEYS.ArrowRight||KEYS.ArrowUp||KEYS.ArrowDown)clampCam();
       drawMap(dt);drawTop();drawPanel();drawToasts(dt);}
