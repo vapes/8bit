@@ -2245,7 +2245,7 @@ function setupGame(){const o=Object.assign({},LASTOPT);
 
 
 /* ---------------- input ---------------- */
-let ptr=null,PTRS=new Map(),pinch=null;
+let fsSkip=false,fsTold=false,ptr=null,PTRS=new Map(),pinch=null;
 function toLogical(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H];}
 function hitAt(x,y){for(let i=HIT.length-1;i>=0;i--){const h=HIT[i];if(x>=h.x&&y>=h.y&&x<h.x+h.w&&y<h.y+h.h)return h;}return null;}
 function onMapView(x,y){return scene==='map'&&!DLG.length&&!OV&&x<VW()&&y>TOPH&&y<TOPH+VH();}
@@ -2261,11 +2261,13 @@ cv.addEventListener('pointermove',e=>{const[x,y]=toLogical(e);if(PTRS.has(e.poin
     if(ptr.drag){camX=ptr.cx-(x-ptr.x0)/ZM;camY=ptr.cy-(y-ptr.y0)/ZM;clampCam();}}});
 cv.addEventListener('pointerleave',()=>{mouse.in=false;});
 function up(e){PTRS.delete(e.pointerId);if(pinch){if(PTRS.size<2){try{localStorage.setItem('pixelLordsZoom',String(ZM));}catch(_){}}if(PTRS.size===0)pinch=null;return;}
-  if(!ptr||ptr.id!==e.pointerId)return;const[x,y]=toLogical(e);const p=ptr;ptr=null;PRESS=null;if(e.pointerType!=='mouse')mouse.in=false;if(p.drag)return;
-  const h=hitAt(x,y);if(!isFull()&&!(h&&h.fs))goFull(true);if(h){if(h.fn)h.fn(x,y);return;}
+  if(!ptr||ptr.id!==e.pointerId)return;const[x,y]=toLogical(e);const p=ptr;ptr=null;PRESS=null;if(e.pointerType!=='mouse')mouse.in=false;
+  const h=hitAt(x,y);fsSkip=!p.drag&&!!(h&&h.fs);if(!fsSkip)goFull(true);if(p.drag)return;if(h){if(h.fn)h.fn(x,y);return;}
   if(DLG.length||OV)return;
   if(scene==='map')mapTap(x,y);else if(scene==='battle')battleTap(x,y);}
 cv.addEventListener('pointerup',up);
+// second chance: taps on the bars around the canvas, and browsers that allow fullscreen only from a click
+document.addEventListener('click',()=>{if(fsSkip)fsSkip=false;else goFull(true);});
 cv.addEventListener('pointercancel',e=>{PTRS.delete(e.pointerId);if(!PTRS.size)pinch=null;ptr=null;PRESS=null;});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
@@ -2288,8 +2290,20 @@ addEventListener('keydown',e=>{initAudio();KEYS[e.key]=1;
 });
 addEventListener('keyup',e=>{KEYS[e.key]=0;});
 function toggleFull(){if(isFull()){const e=document.exitFullscreen||document.webkitExitFullscreen;try{const p=e&&e.call(document);if(p&&p.catch)p.catch(()=>{});}catch(_){}}else goFull();}
-function goFull(silent){const fail=()=>{if(!silent)toast('Полный экран недоступен');};const d=document.documentElement;const f=d.requestFullscreen||d.webkitRequestFullscreen;if(f&&!isFull()){try{const p=f.call(d);if(p&&p.catch)p.catch(fail);}catch(e){fail();}}else if(!f)fail();
-}
+function goFull(silent){
+  if(isFull()||navigator.standalone||matchMedia('(display-mode: standalone)').matches)return;
+  const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;
+  if(!f||!(document.fullscreenEnabled||document.webkitFullscreenEnabled)){fsHelp(silent);return;}
+  const fail=()=>{if(!silent)toast('Полный экран недоступен');};
+  try{const p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(fail);}catch(e){fail();}}
+// the browser forbids fullscreen here: explain once how to get it (every time if the button was pressed)
+function fsHelp(silent){
+  if(silent){if(fsTold||DLG.length)return;try{if(localStorage.getItem('pixelLordsFs'))return;}catch(_){}}
+  fsTold=true;try{localStorage.setItem('pixelLordsFs','1');}catch(_){}
+  const L=window.top!==window?['Игра открыта внутри другой страницы, и та не разрешает полный экран.','Открой игру отдельно: vapes.github.io/8bit/lords']
+    :/iPhone|iPod/.test(navigator.userAgent)?['Браузер на iPhone не даёт играм полный экран.','Нажми «Поделиться», затем «На экран Домой». С этой иконки игра откроется без панелей браузера.']
+    :['Этот браузер не разрешает полный экран.'];
+  dialog('Полный экран',L,[{l:'Понятно'}]);}
 
 /* ---------------- resize ---------------- */
 let BASE={W:320,H:180,K:1,port:false};
