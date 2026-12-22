@@ -859,8 +859,12 @@ function genMap(seed,opt){
   for(const T of G.towns)for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const x=T.x+dx,y=T.y+dy;if(x>=0&&y>=0&&x<MW&&y<MH)taken[idx(x,y)]=1;}
   const dB=(x,y)=>{let m=1e9;for(const b of bases)m=Math.min(m,Math.hypot(x-b[0],y-b[1]));return m;};
   const dT=(x,y)=>{let m=1e9;for(const b of allT)m=Math.min(m,Math.hypot(x-b[0],y-b[1]));return m;};
-  function free(f,tries){tries=tries||Math.round(700*A);for(let k=0;k<tries;k++){const x=ri(1,MW-2),y=ri(1,MH-2),i=idx(x,y);
-      if(!reach[i]||ob[i]||taken[i]||ter[i]===4)continue;if(f&&!f(x,y))continue;
+  // rd: undefined = building, keep a tile away from roads; 2 = small pickup, just off the road; 1 = anywhere (monsters)
+  function free(f,rd){const tries=Math.round(700*A);for(let k=0;k<tries;k++){const x=ri(1,MW-2),y=ri(1,MH-2),i=idx(x,y);
+      if(!reach[i]||ob[i]||taken[i]||ter[i]===4)continue;
+      if(rd!==1&&road[i])continue;
+      if(!rd&&k<tries*0.8){let nr=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(road[idx(x+dx,y+dy)])nr=1;if(nr)continue;}
+      if(f&&!f(x,y))continue;
       let crowd=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(taken[idx(x+dx,y+dy)])crowd++;if(crowd)continue;return[x,y];}return null;}
   function put(o){G.objs.push(o);taken[idx(o.x,o.y)]=1;return o;}
   function tierAt(x,y){const m=dB(x,y);return clamp(1+Math.floor((m-4)/(4.2*DS)),1,5);}
@@ -880,15 +884,15 @@ function genMap(seed,opt){
   for(const[cx,cy]of neut){const k=pick(['gold','wood','ore']);const p=free((x,y)=>{const d=Math.hypot(x-cx,y-cy);return d>=3&&d<=6;});if(p){const o=put({t:'mine',k,x:p[0],y:p[1],owner:-1});guard(o);}}
   const nm=Math.round(6*A);for(let k=0;k<nm;k++){const kk=['gold','gold','wood','ore','wood','ore'][k%6];
     const p=free((x,y)=>dB(x,y)>9);if(p){const o=put({t:'mine',k:kk,x:p[0],y:p[1],owner:-1});guard(o);}}
-  for(let k=0;k<Math.round(16*A);k++){const p=free((x,y)=>dB(x,y)>2.5);if(!p)break;const kk=pick(['gold','gold','wood','ore']);
+  for(let k=0;k<Math.round(16*A);k++){const p=free((x,y)=>dB(x,y)>2.5,2);if(!p)break;const kk=pick(['gold','gold','wood','ore']);
     put({t:'res',k:kk,x:p[0],y:p[1],n:kk==='gold'?ri(5,10)*100:ri(4,8)});}
-  for(let k=0;k<Math.round(7*A);k++){const p=free((x,y)=>dB(x,y)>4);if(p){const o=put({t:'chest',x:p[0],y:p[1]});if(k%7>3)guard(o);}}
+  for(let k=0;k<Math.round(7*A);k++){const p=free((x,y)=>dB(x,y)>4,2);if(p){const o=put({t:'chest',x:p[0],y:p[1]});if(k%7>3)guard(o);}}
   const arts=Object.keys(ART).filter(a=>a!=='crown');
-  for(let k=0;k<Math.round(5*DS);k++){const p=free((x,y)=>dB(x,y)>8);if(p){const o=put({t:'art',a:arts[k%arts.length],x:p[0],y:p[1]});guard(o,k===4?6:Math.max(3,tierAt(o.x,o.y)));}}
+  for(let k=0;k<Math.round(5*DS);k++){const p=free((x,y)=>dB(x,y)>8,2);if(p){const o=put({t:'art',a:arts[k%arts.length],x:p[0],y:p[1]});guard(o,k===4?6:Math.max(3,tierAt(o.x,o.y)));}}
   {const p=free((x,y)=>dB(x,y)>10*DS);if(p){const o=put({t:'art',a:'crown',x:p[0],y:p[1]});guard(o,6);}}
   const sps=['stone','light','haste','slow','bless'];for(let k=0;k<Math.round(3*A);k++){const sp=sps[k%sps.length];if(!SPL[sp])continue;const p=free((x,y)=>dB(x,y)>7);if(p){const o=put({t:'shrine',s:sp,x:p[0],y:p[1]});guard(o);}}
   if(typeof placeExtras==='function')placeExtras({free,put,guard,monster,tierAt,dB,A,DS,bases,neut,taken,reach});
-  for(let k=0;k<Math.round(14*A);k++){const p=free((x,y)=>dB(x,y)>5&&(road[idx(x,y)]||R()<0.4));if(p)monster(p[0],p[1]);}
+  for(let k=0;k<Math.round(14*A);k++){const p=free((x,y)=>dB(x,y)>5&&(road[idx(x,y)]||R()<0.4),1);if(p)monster(p[0],p[1]);}
   // heroes
   bases.forEach(([x,y],o)=>{const f=pl[o].fac,us=FAC[f].units;const h=newHero(o,x,y+1,f);
     if(f===0){h.army[0]={u:us[0],n:22};h.army[1]={u:us[1],n:9};h.army[2]={u:us[2],n:2};}
@@ -909,12 +913,15 @@ function buildTerrain(){
   for(let py=0;py<TH;py++)for(let px=0;px<TW;px++)tt[py*TW+px]=tl[(py>>1)*LW+(px>>1)];
   const MOT=new Float32Array(LW*LH);for(let ly=0;ly<LH;ly++)for(let lx=0;lx<LW;lx++)MOT[ly*LW+lx]=vnoise(lx,ly,13,s+40)*0.7+vnoise(lx,ly,5,s+41)*0.3;
   // road mask (wobbly band, ~9 logical px wide)
-  const rm=new Uint8Array(N);const R=4.6*Q;
-  const stamp=(cx,cy)=>{const r=R+(hash2(cx>>3,cy>>3,s+3)-0.5)*2;const ri=Math.ceil(r);for(let dy=-ri;dy<=ri;dy++)for(let dx=-ri;dx<=ri;dx++){if(dx*dx+dy*dy>r*r)continue;const X=cx+dx,Y=cy+dy;if(X>=0&&Y>=0&&X<TW&&Y<TH)rm[Y*TW+X]=1;}};
+  const rm=new Uint8Array(N),bank=new Uint8Array(N);const R=4.6*Q;
+  const stamp=(cx,cy)=>{{const B=Math.round(9.5*Q+(hash2(cx>>4,cy>>4,s+4)-0.5)*4);for(let dy=-B;dy<=B;dy++)for(let dx=-B;dx<=B;dx++){if(dx*dx+dy*dy>B*B)continue;const X=cx+dx,Y=cy+dy;if(X>=0&&Y>=0&&X<TW&&Y<TH)bank[Y*TW+X]=1;}}
+    const r=R+(hash2(cx>>3,cy>>3,s+3)-0.5)*2;const ri=Math.ceil(r);for(let dy=-ri;dy<=ri;dy++)for(let dx=-ri;dx<=ri;dx++){if(dx*dx+dy*dy>r*r)continue;const X=cx+dx,Y=cy+dy;if(X>=0&&Y>=0&&X<TW&&Y<TH)rm[Y*TW+X]=1;}};
   for(let y=0;y<MH;y++)for(let X=0;X<MW;X++){if(!G.road[idx(X,y)])continue;const cx=(X*TS+8)*Q,cy=(y*TS+9)*Q;stamp(cx,cy);
     for(const[dx,dy]of[[1,0],[0,1],[1,1],[-1,1]]){const nx=X+dx,ny=y+dy;if(nx<0||ny<0||nx>=MW||ny>=MH||!G.road[idx(nx,ny)])continue;
       if(dx&&dy&&(G.road[idx(X+dx,y)]||G.road[idx(X,y+dy)]))continue;
       for(let k=0;k<=32;k++)stamp(Math.round(cx+dx*TS*Q*k/32),Math.round(cy+dy*TS*Q*k/32));}}
+  // keep a strip of shore between water and roads
+  for(let i=0;i<N;i++)if(bank[i]&&tt[i]===4)tt[i]=2;
   const GR=['#4a9234','#4f9938','#55a03c'],DK=['#4a7038','#50773c','#567e40'],DI=['#9a784a','#a07e50','#a68555'];
   const SA=['#dbbf7e','#dfc483','#e3c988'],WA=['#2a64a0','#2f6eac','#255a92','#3878b6'];
   const RD=['#b8966a','#ab8a5e','#c4a476','#9c7c52'];
