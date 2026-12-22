@@ -1745,7 +1745,10 @@ function drawMap(dt){
       if(h===curHero()&&myHeroes(0).length>1&&!mv){const ax=it.px+ox+8,ay=it.py+oy-16+Math.round(Math.sin(TIME*5));ctx.fillStyle='#1a1420';ctx.fillRect(ax-3,ay-1,7,3);ctx.fillRect(ax-1,ay+2,3,2);ctx.fillStyle='#f8d850';ctx.fillRect(ax-2,ay,5,1);ctx.fillRect(ax-1,ay+1,3,1);ctx.fillRect(ax,ay+2,1,1);}}
   }
   // heroes standing in towns: small flag marker
-  for(const h of G.heroes)if(h.alive){const t=townAt(h.x,h.y);if(t&&!(MV&&MV.h===h)&&(h.owner===0||visible(h.x,h.y))){const px=h.x*TS+ox,py=h.y*TS+oy;dspr('hero',h.owner,px+4,py+1,h.dir<0);}}
+  for(const h of G.heroes)if(h.alive){const t=townAt(h.x,h.y);if(t&&!(MV&&MV.h===h)&&(h.owner===0||visible(h.x,h.y))){const px=h.x*TS+ox,py=h.y*TS+oy;const cur=h===curHero()&&phase==='player';
+    if(cur){const a=0.55+0.45*Math.sin(TIME*5);ctx.strokeStyle='rgba(248,216,80,'+a+')';ctx.lineWidth=1.2;ctx.beginPath();ctx.ellipse(px+8,py+18,9,3.4,0,0,7);ctx.stroke();}
+    if(!dhiT(heroKey(h),0,px,py+4,h.dir<0))dspr('hero',h.owner,px+4,py+1,h.dir<0);
+    if(cur){const ax=px+8,ay=py-10+Math.round(Math.sin(TIME*5));ctx.fillStyle='#1a1420';ctx.fillRect(ax-4,ay-1,9,3);ctx.fillRect(ax-2,ay+2,5,2);ctx.fillRect(ax-1,ay+4,3,1);ctx.fillStyle='#f8d850';ctx.fillRect(ax-3,ay,7,1);ctx.fillRect(ax-2,ay+1,5,1);ctx.fillRect(ax-1,ay+2,3,1);ctx.fillRect(ax,ay+3,1,1);}}}
   // path
   if(SEL&&SEL.path&&!MV&&curHero()){const h=curHero();let mp=h.mp,cx=h.x,cy=h.y;
     SEL.path.forEach((n,i)=>{const x=n%MW,y=(n/MW)|0;const c=Math.round(tcost(n)*(x!==cx&&y!==cy?1.414:1));mp-=c;cx=x;cy=y;const ok=mp>=0;
@@ -1842,12 +1845,18 @@ function endDay(){if(phase!=='player'||MV||G.over)return;
   setTimeout(()=>aiTurn(()=>{newDay();phase='player';revealAll();invalidatePath();if(!G.over){const h=curHero();if(h)centerOn(h.x,h.y);}
     toast('День '+G.day);saveGame();checkEnd();}),250);}
 
+let gateTap=null;
 function mapTap(px,py){
   if(phase!=='player'||MV||G.over)return;
   if(px>=VW()||py<TOPH||py>=TOPH+VH())return;
   const[wx,wy]=s2w(px,py);const tx=Math.floor(wx/TS),ty=Math.floor(wy/TS);if(tx<0||ty<0||tx>=MW||ty>=MH)return;
-  const h=curHero();
-  {const oh=heroAt(tx,ty);if(oh&&oh.owner===0&&oh!==h){selectHero(oh);INFO=oh.name;return;}}
+  const h=curHero(),armed=gateTap;gateTap=null;
+  // castle walls and towers (not the gate tile): straight to the castle
+  if(!heroAt(tx,ty)&&!objAt(tx,ty)){const wt=G.towns.find(t=>t.owner===0&&ty<t.y&&wx>=t.x*TS-8&&wx<t.x*TS+24&&wy>=t.y*TS-14);if(wt&&!(SEL&&SEL.x===tx&&SEL.y===ty)){SEL=null;openTown(wt);return;}}
+  // own hero in the gate: the first tap picks the hero, the next one opens the castle
+  {const oh=heroAt(tx,ty);if(oh&&oh.owner===0){const t=townAt(tx,ty);
+    if(t&&t.owner===0&&armed!==oh){if(oh!==h)selectHero(oh);SEL=null;gateTap=oh;INFO=shortName(oh)+': куда идти? Ещё тап — замок';sfx('click');return;}
+    if(oh!==h){selectHero(oh);INFO=oh.name;return;}}}
   if(!h){INFO=G.fog[idx(tx,ty)]?describe(tx,ty):'Неизведанные земли';const t=townAt(tx,ty);if(t&&t.owner===0)openTown(t);return;}
   if(tx===h.x&&ty===h.y){const t=townAt(tx,ty);if(t&&t.owner===0)openTown(t);else{OV='hero';heroSlotSel=-1;}SEL=null;return;}
   if(!G.fog[idx(tx,ty)]){INFO='Неизведанные земли';SEL=null;return;}
@@ -1935,7 +1944,7 @@ function drawHireTab(t,hh,x,y,w,h){
       if(!addUnits(dst,u,n)){toast('Нет места в армии!');sfx('err');return;}t.av[k]-=n;G.res[0][0]-=n*D.cost;sfx('coin');};
     const o={dis:max<1,sz:6,why:t.av[k]?'Не хватает золота':'Новые придут на следующей неделе'};
     btn(x+w-2*bw-5,cy+2,bw,bh,'+1',()=>hire(1),o);btn(x+w-bw-3,cy+2,bw,bh,'Все',()=>hire(max),o);});}
-let townView=false;
+let townView=false,hiredNow=null;
 // draw the town picture so that it covers a rectangle; cy = vertical focus, z = extra zoom
 function townPic(t,x,y,w,h,cy,z){const im=HIIMG['bg_'+t.fac];if(!im||!im.naturalWidth)return false;
   const N=im.naturalWidth,k=Math.max(w,h)/N*(z||1),sw=w/k,sh=h/k,sx=(N-sw)/2,sy=clamp(N*cy-sh/2,0,N-sh);
@@ -1972,7 +1981,7 @@ function drawTown(){
   if(!P){const y0=ay+armH+21,h0=H-BB-4-y0;if(h0>=24)townWindow(t,ax,y0,aw,h0);}
   // bottom buttons
   const many=mt.length>1,sw2=d=>{const i=mt.indexOf(t);townCur=mt[(i+d+mt.length)%mt.length];slotSel=null;sfx('click');};
-  const exit=()=>{scene='map';townCur=null;slotSel=null;invalidatePath();sfx('click');};
+  const exit=()=>{scene='map';if(hiredNow&&hiredNow===curHero()){centerOn(hiredNow.x,hiredNow.y);INFO=shortName(hiredNow)+': куда идти?';}hiredNow=null;townCur=null;slotSel=null;invalidatePath();sfx('click');};
   const by=H-BB,bh=BB-3;let bx=ax;
   if(many){btn(bx,by,26,bh,'<',()=>sw2(-1),{sz:7});btn(bx+28,by,26,bh,'>',()=>sw2(1),{sz:7});bx+=56;}
   fsBtn(bx,by,24,bh);bx+=26;btn(bx,by,W-4-bx,bh,'Выход',exit,{sz:6});
@@ -1981,7 +1990,7 @@ function tavern(t){
   const o=0,n=myHeroes(o).length,f=G.pl[o].fac;
   const why=heroAt(t.x,t.y)?'Ворота заняты героем — выведите его из замка.':n>=HERO_MAX?'У вас уже '+HERO_MAX+' героя — это предел.':t.hired===G.day?'Сегодня здесь уже нанимали.':G.res[o][0]<HERO_COST?'Не хватает золота.':'';
   dialog('Таверна «'+t.name+'»',['Странствующий '+(f?'вождь':'рыцарь')+' готов служить за '+HERO_COST+' золота.','С ним придёт небольшой отряд. Героев: '+n+'/'+HERO_MAX+'.',why].filter(Boolean),[
-    {l:'Нанять ('+HERO_COST+'з)',dis:!canHire(o,t),f:()=>{const h=hireHero(o,t);G.sel=G.heroes.indexOf(h);sfx('coin');toast(h.name+' к вашим услугам!');}},
+    {l:'Нанять ('+HERO_COST+'з)',dis:!canHire(o,t),f:()=>{const h=hireHero(o,t);G.sel=G.heroes.indexOf(h);SEL=null;invalidatePath();centerOn(h.x,h.y);hiredNow=h;sfx('coin');toast(h.name+' ждёт у ворот');}},
     {l:'Уйти'}]);}
 function slotTap(arr,i,other){
   if(!slotSel){if(arr[i]){slotSel={a:arr,i};sfx('click');}return;}
