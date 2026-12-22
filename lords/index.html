@@ -1811,68 +1811,89 @@ function describe(x,y){
 }
 
 /* ---------------- town screen ---------------- */
-function openTown(t){townCur=t;scene='town';slotSel=null;SEL=null;INFO=null;sfx('click');}
+function openTown(t){townCur=t;townTab=t.built?'hire':'build';scene='town';slotSel=null;SEL=null;INFO=null;sfx('click');}
 function bCost(id){return id[0]==='d'?DWC[+id[1]]:BLD[id].cost;}
 function bReq(id){return id[0]==='d'?DWREQ[+id[1]]:BLD[id].req;}
 function bName(t,id){return id[0]==='d'?FAC[t.fac].dw[+id[1]]:BLD[id].n;}
 function canAfford(c){const r=G.res[0];return r[0]>=c[0]&&r[1]>=c[1]&&r[2]>=c[2];}
 function costStr(c){let s=c[0]+'з';if(c[1])s+=' '+c[1]+'д';if(c[2])s+=' '+c[2]+'р';return s;}
-function drawTown(){
-  const t=townCur;HIT=[];
-  // backdrop
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2c2440');g.addColorStop(1,'#120e16');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  const P=PORT(),HH=P?25:15;
-  frame(0,0,W,HH);T(P?'Замок «'+t.name+'»':'Замок «'+t.name+'» — '+FAC[t.fac].n,6,5,'#f8d850',5);
-  const r=G.res[0];if(P){let x=6;for(const[ic,v]of[['ic_gold',r[0]],['ic_wood',r[1]],['ic_ore',r[2]]]){icon(ic,x,13);T(String(v),x+10,15,'#f8e8c0');x+=18+tw(String(v));}}
-  else{let x=W-6;for(const[ic,v]of[['ic_ore',r[2]],['ic_wood',r[1]],['ic_gold',r[0]]]){const s=String(v);x-=tw(s);T(s,x,5,'#f8e8c0');x-=11;icon(ic,x,3);x-=8;}}
-  const cw=P?W-8:Math.floor((W-12)/2),by0=HH+2;
-  // buildings
-  frame(4,by0,cw,112,'dark');T('Постройки'+(t.built?(P?' (уже строили)':' (сегодня уже строили)'):''),9,by0+4,'#c8a070',5);
+let townTab='build';
+function bDesc(t,id){if(id[0]!=='d')return BLD[id].desc;const u=FAC[t.fac].units[+id[1]],D=U[u];
+  return 'Даёт нанимать: '+D.n+'. Атака '+D.a+', защита '+D.d+', урон '+D.mn+'–'+D.mx+', здоровье '+D.hp+'. Прирост '+Math.round(D.gr*growthMul(t))+' в неделю.';}
+function doBuild(t,id){const c=bCost(id);if(t.b[id]||t.built||t.owner!==0||!canAfford(c)||!bReq(id).every(q=>t.b[q]))return;
+  for(let k=0;k<3;k++)G.res[0][k]-=c[k];t.b[id]=1;t.built=1;sfx('build');
+  if(id[0]==='d'){const k=+id[1];t.av[k]+=U[FAC[t.fac].units[k]].gr;}toast('Построено: '+bName(t,id));
+  if(id.startsWith('guild')){const h=heroAt(t.x,t.y);if(h&&h.owner===0)townSpells(h,t);}}
+function buildInfo(t,id){
+  if(id==='tavern'){tavern(t);return;}
+  if(id==='market'&&t.b.market){market();return;}
+  const c=bCost(id),miss=bReq(id).filter(q=>!t.b[q]);
+  if(t.b[id]){dialog(bName(t,id),[bDesc(t,id),'Построено.'],[{l:'Закрыть'}]);return;}
+  const why=miss.length?'Сначала нужно: '+miss.map(q=>bName(t,q)).join(', ')+'.':t.built?'Сегодня здесь уже строили.':!canAfford(c)?'Не хватает ресурсов.':'';
+  dialog(bName(t,id),[bDesc(t,id),'Цена: '+needStr(c)+'.',why].filter(Boolean),[{l:'Построить',dis:!!why||t.owner!==0,f:()=>doBuild(t,id)},{l:'Назад'}]);}
+// big tappable card
+function card(x,y,w,h,kind,fn){const pr=PRESS&&PRESS.x===x&&PRESS.y===y;frame(x,y,w,h,pr?'btnP':kind);HIT.push({x,y,w,h,fn});}
+function cardIcon(t,id,x,y,s){ // fit a sprite into s*s
+  const c=id[0]==='d'?hi('mon_'+FAC[t.fac].units[+id[1]],0):id==='tavern'?hi(tk('hero',G.pl[0].fac,0),0):(id==='fort'||id==='citadel'||id==='castle')?hi(castleKey(t),0):null;
+  if(c){const k=Math.min(s/c.width,s/c.height);ctx.drawImage(c,x+(s-c.width*k)/2,y+(s-c.height*k)/2,c.width*k,c.height*k);return;}
+  const n=id.startsWith('hall')?'ic_gold':id.startsWith('guild')?'ic_mana':'ic_wood',im=spr(n);ctx.drawImage(im,x+(s-im.width*1.5)/2,y+(s-im.height*1.5)/2,im.width*1.5,im.height*1.5);}
+function drawBuildTab(t,x,y,w,h){
   const chain=a=>a.find(q=>!t.b[q])||a[a.length-1];
-  const ids=['d0','d1','d2','d3','d4',chain(['hall2','hall3']),chain(['fort','citadel','castle']),chain(['guild','guild2','guild3']),'market'];
-  ids.forEach((id,i)=>{const y=by0+13+i*11;const built=!!t.b[id];const req=bReq(id).every(q=>t.b[q]);const c=bCost(id);
-    const nm=bName(t,id),nsz=tw(nm,5)>cw-96?4:5;region(4,y,cw-40,11,()=>toast(id[0]==='d'?'Жилище: '+U[FAC[t.fac].units[+id[1]]].n:BLD[id].desc));T(nm,9,y+2+(5-nsz),built?'#a0d070':req?'#f4f0e0':'#807060',nsz);
-    if(built){T('✓',cw-2,y+2,'#a0d070',5,'right');return;}
-    if(!req){T('нужно: '+bReq(id).map(q=>bName(t,q)).join(', '),cw-2,y+2,'#6a5a50',4,'right');return;}
-    const ok=canAfford(c)&&!t.built&&t.owner===0;
-    T(costStr(c),cw-36,y+2,canAfford(c)?'#f8e8c0':'#d06050',4,'right');
-    btn(cw-32,y,32,10,'Строить',()=>{for(let k=0;k<3;k++)G.res[0][k]-=c[k];t.b[id]=1;t.built=1;sfx('build');
-      if(id[0]==='d'){const k=+id[1];t.av[k]+=U[FAC[t.fac].units[k]].gr;}toast(bName(t,id)+' построено!');
-      if(id.startsWith('guild')){const h=heroAt(t.x,t.y);if(h&&h.owner===0)townSpells(h,t);}},
-      {dis:!ok,sz:4,why:t.built?'Одна постройка в день':'Не хватает ресурсов'});});
-  // recruit
-  const rx=P?4:8+cw,ry=P?by0+114:by0;frame(rx,ry,cw,112,'dark');T('Найм войск',rx+5,ry+4,'#c8a070',5);
-  const h=heroAt(t.x,t.y);const hh=h&&h.owner===0?h:null;
-  FAC[t.fac].units.forEach((u,k)=>{const y=ry+12+k*20;const has=!!t.b['d'+k];const D=U[u];
-    dspr(u,0,rx+4,y+1);
-    T(D.n,rx+22,y+2,has?'#f4f0e0':'#807060',5);
-    T(has?'Есть: '+t.av[k]+'  '+D.cost+'з':'нет здания',rx+22,y+10,has?'#c8c0b0':'#6a5a50',4);
-    if(!has)return;
+  const ids=['d0','d1','d2','d3','d4',chain(['hall2','hall3']),chain(['fort','citadel','castle']),chain(['guild','guild2','guild3']),'market','tavern'];
+  const cw=Math.floor((w-3)/2),ch=Math.min(46,Math.floor(h/5)),is=Math.min(20,ch-8);
+  ids.forEach((id,i)=>{const cx=x+(i%2)*(cw+3),cy=y+Math.floor(i/2)*ch,built=id==='tavern'||!!t.b[id];
+    const c=built?null:bCost(id),req=built||bReq(id).every(q=>t.b[q]),ok=!built&&req&&!t.built&&canAfford(c);
+    card(cx,cy,cw,ch-2,ok?'btn':'dark',()=>{sfx('click');buildInfo(t,id);});
+    ctx.globalAlpha=req?1:0.4;cardIcon(t,id,cx+4,cy+(ch-2-is)/2,is);ctx.globalAlpha=1;
+    const tx=cx+is+7,twd=cw-is-10,nm=id==='tavern'?'Таверна':bName(t,id);
+    let nz=5,L=wrap(nm,twd,nz);while(nz>3.5&&(L.length>2||L.some(l=>tw(l,nz)>twd))){nz-=0.5;L=wrap(nm,twd,nz);}
+    let sub,sc;if(id==='tavern'){sub='герои';sc='#a0d070';}else if(built){sub=id==='market'?'открыть':'готово';sc='#a0d070';}
+    else if(!req){sub='закрыто';sc='#807060';}else{sub=costStr(c);sc=canAfford(c)?'#f8e8c0':'#f07860';}
+    const lh=FSZ(nz)+1.5;let sz=4;while(sz>3&&tw(sub,sz)>twd)sz-=0.25;const th=L.length*lh+FSZ(sz)+1;let ty=cy+Math.max(2.5,(ch-2-th)/2);
+    for(const l of L){T(l,tx,ty,built?'#c8e8a8':req?'#f8f0e0':'#807060',nz);ty+=lh;}T(sub,tx,ty+1,sc,sz);});}
+function drawHireTab(t,hh,x,y,w,h){
+  const rh=Math.min(48,Math.floor(h/5)),bw=PORT()?34:32;
+  FAC[t.fac].units.forEach((u,k)=>{const cy=y+k*rh,has=!!t.b['d'+k],D=U[u],bh=rh-6;frame(x,cy,w,rh-2,'dark');
+    const is=Math.min(24,rh-7);ctx.globalAlpha=has?1:0.4;cardIcon(t,'d'+k,x+4,cy+(rh-2-is)/2,is);ctx.globalAlpha=1;
+    const tx=x+is+8,ty=cy+Math.max(2,(rh-2-FSZ(5)-FSZ(4)-3)/2);
+    T(D.n,tx,ty,has?'#f4f0e0':'#807060',5);
+    if(!has){T('нужно: '+FAC[t.fac].dw[k],tx,ty+FSZ(5)+3,'#807060',4);return;}
+    T(t.av[k]+' шт · '+D.cost+'з',tx,ty+FSZ(5)+3,t.av[k]?'#e0d0a8':'#807060',4);
     const max=Math.min(t.av[k],Math.floor(G.res[0][0]/D.cost));
     const hire=n=>{if(n<=0)return;const dst=hh&&(hh.army.some(s=>s&&s.u===u)||hh.army.some(s=>!s))?hh.army:t.gar;
       if(!addUnits(dst,u,n)){toast('Нет места в армии!');sfx('err');return;}t.av[k]-=n;G.res[0][0]-=n*D.cost;sfx('coin');};
-    btn(rx+cw-44,y+2,18,12,'+1',()=>hire(1),{dis:max<1,sz:4});
-    btn(rx+cw-24,y+2,20,12,'Все',()=>hire(max),{dis:max<1,sz:4});
-  });
+    const o={dis:max<1,sz:6,why:t.av[k]?'Не хватает золота':'Новые придут на следующей неделе'};
+    btn(x+w-2*bw-5,cy+2,bw,bh,'+1',()=>hire(1),o);btn(x+w-bw-3,cy+2,bw,bh,'Все',()=>hire(max),o);});}
+function drawTown(){
+  const t=townCur;HIT=[];
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2c2440');g.addColorStop(1,'#120e16');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  const P=PORT(),HH=P?25:15,r=G.res[0];
+  frame(0,0,W,HH);T('Замок «'+t.name+'»',6,5,'#f8d850',5);
+  if(P){let x=6;for(const[ic,v]of[['ic_gold',r[0]],['ic_wood',r[1]],['ic_ore',r[2]]]){icon(ic,x,13);T(String(v),x+10,15,'#f8e8c0');x+=18+tw(String(v));}}
+  else{let x=W-6;for(const[ic,v]of[['ic_ore',r[2]],['ic_wood',r[1]],['ic_gold',r[0]]]){const s=String(v);x-=tw(s);T(s,x,5,'#f8e8c0');x-=11;icon(ic,x,3);x-=8;}}
+  const h=heroAt(t.x,t.y),hh=h&&h.owner===0?h:null,mt=myTowns(0);
+  const BB=24,SH=P?28:26,LH=P?9:8,lw=P?W-8:Math.floor((W-12)*0.6),armH=2*(LH+SH);
+  // tabs
+  const ty=HH+3,tb=22,tw2=Math.floor((lw-3)/2);
+  btn(4,ty,tw2,tb,'Стройка',()=>{townTab='build';sfx('click');},{sz:6,sel:townTab==='build'});
+  btn(4+tw2+3,ty,lw-tw2-3,tb,'Войска',()=>{townTab='hire';sfx('click');},{sz:6,sel:townTab==='hire'});
+  const cy=ty+tb+3,ay=P?H-BB-armH-13:HH+4,ch=(P?ay-3:H-3)-cy;
+  if(townTab==='build')drawBuildTab(t,4,cy,lw,ch);else drawHireTab(t,hh,4,cy,lw,ch);
   // armies
-  const ay=P?ry+115:by0+115;const sw=P?Math.min(30,Math.floor((W-12)/5)-1):Math.min(24,Math.floor((cw-8)/5));
-  const hx=P?6:rx,hy=P?ay+31:ay;
-  T('Гарнизон',8,ay,'#c8a070',5);
-  for(let i=0;i<5;i++){const sx=6+i*(sw+1),sy=ay+7;drawSlot(sx,sy,sw,22,t.gar[i],slotSel&&slotSel.a===t.gar&&slotSel.i===i,0);region(sx,sy,sw,22,()=>slotTap(t.gar,i,hh?hh.army:null));}
-  if(hh){T(hh.name,hx+2,hy,'#c8a070',5);for(let i=0;i<5;i++){const sx=hx+i*(sw+1),sy=hy+7;drawSlot(sx,sy,sw,22,hh.army[i],slotSel&&slotSel.a===hh.army&&slotSel.i===i,0);region(sx,sy,sw,22,()=>slotTap(hh.army,i,t.gar));}}
-  else T('Герой не в замке',hx+2,hy+14,'#6a5a50',4);
-  const by=H-17;
-  {const gl=t.b.guild3?3:t.b.guild2?2:t.b.guild?1:0;const st=(siegeDef(t)?'Стены +'+siegeDef(t)+' защ.':'Без стен')+' · прирост ×'+String(growthMul(t)).replace('.',',')+' · магия ур.'+gl;
-    T(st,6,by-10,'#a09070',tw(st,5)>W-12?4:5);}
-  fsBtn(W-72,by,16,14);
-  btn(W-52,by,48,14,'Выход',()=>{scene='map';townCur=null;slotSel=null;invalidatePath();sfx('click');});
-  if(t.b.market)btn(W-104,by,48,14,'Рынок',()=>market());
-  btn(W-156,by,50,14,'Таверна',()=>tavern(t),{dis:t.owner!==0});
-  const mt=myTowns(0);let hx0=6;
-  if(mt.length>1){const sw2=d=>{const i=mt.indexOf(t);townCur=mt[(i+d+mt.length)%mt.length];slotSel=null;sfx('click');};
-    if(P){btn(W-36,2,16,11,'<',()=>sw2(-1),{sz:5});btn(W-18,2,16,11,'>',()=>sw2(1),{sz:5});}
-    else{btn(4,by,16,14,'<',()=>sw2(-1),{sz:5});btn(22,by,16,14,'>',()=>sw2(1),{sz:5});hx0=42;}}
-  if(!P){const hs='Тап по отряду, затем по ячейке';if(hx0+tw(hs,4)<W-160)T(hs,hx0,by+5,'#807060',4);}
+  const ax=P?4:lw+8,aw=W-4-ax,sw=Math.floor((aw+1)/5)-1;
+  const row=(label,arr,y,other)=>{T(label,ax+1,y+1,'#c8a070',5);for(let i=0;i<5;i++){const sx=ax+i*(sw+1),sy=y+LH;drawSlot(sx,sy,sw,SH-2,arr[i],slotSel&&slotSel.a===arr&&slotSel.i===i,0);region(sx,sy,sw,SH-2,()=>slotTap(arr,i,other));}};
+  row('Гарнизон',t.gar,ay,hh?hh.army:null);if(P&&t.built)T('сегодня уже строили',W-5,ay+2,'#e0b060',4,'right');
+  if(hh)row(hh.name,hh.army,ay+LH+SH,t.gar);
+  else{frame(ax,ay+LH+SH+3,aw,LH+SH-5,'dark');T('Героя в замке нет',ax+aw/2,ay+LH+SH+Math.floor((LH+SH)/2)-3,'#807060',4,'center');}
+  {const gl=t.b.guild3?3:t.b.guild2?2:t.b.guild?1:0;const parts=[siegeDef(t)?'Стены +'+siegeDef(t):'Без стен','прирост ×'+String(growthMul(t)).replace('.',','),'магия '+gl];
+    const st=parts.join(' · ');let sz=4;while(sz>3&&tw(st,sz)>aw)sz-=0.25;T(st,ax+1,ay+armH+2,'#a09070',sz);
+    if(!P&&t.built)T('Сегодня уже строили',ax+1,ay+armH+11,'#e0b060',4);}
+  // bottom buttons
+  const many=mt.length>1,sw2=d=>{const i=mt.indexOf(t);townCur=mt[(i+d+mt.length)%mt.length];slotSel=null;sfx('click');};
+  const exit=()=>{scene='map';townCur=null;slotSel=null;invalidatePath();sfx('click');};
+  const by=H-BB,bh=BB-3;let bx=ax;
+  if(many){btn(bx,by,26,bh,'<',()=>sw2(-1),{sz:7});btn(bx+28,by,26,bh,'>',()=>sw2(1),{sz:7});bx+=56;}
+  fsBtn(bx,by,24,bh);bx+=26;btn(bx,by,W-4-bx,bh,'Выход',exit,{sz:6});
 }
 function tavern(t){
   const o=0,n=myHeroes(o).length,f=G.pl[o].fac;
@@ -1927,7 +1948,7 @@ function drawHero(){
   cy+=34;
   const sel=heroSlotSel>=0?h.army[heroSlotSel]:null;
   if(sel){const D=U[sel.u];for(const l of wrap(D.n+': атк '+D.a+' защ '+D.d+' урон '+D.mn+'-'+D.mx+' HP '+D.hp+' скор '+D.sp+(D.sh?' стрелок':'')+(D.fly?' летает':''),P?W-16:W-80,P?5:4)){T(l,8,cy,'#f8e8a0',P?5:4);cy+=P?8:7;}}
-  btn(W-66,H-19,60,15,'Закрыть',()=>{OV=null;heroSlotSel=-1;});
+  btn(P?W-86:W-66,P?H-28:H-19,P?80:60,P?22:15,'Закрыть',()=>{OV=null;heroSlotSel=-1;});
 }
 
 /* ---------------- menu / help ---------------- */
@@ -2266,7 +2287,7 @@ function frameBody(now){
     if(MV&&MV.h.owner===0){const h=MV.h;const[px,py]=heroPos(h);const tx=px+8-CW()/2,ty=py+8-CH()/2;camX+=(tx-camX)*Math.min(1,dt*6);camY+=(ty-camY)*Math.min(1,dt*6);clampCam();}
     if(scene==='map'){if(KEYS.ArrowLeft)camX-=200*dt;if(KEYS.ArrowRight)camX+=200*dt;if(KEYS.ArrowUp)camY-=200*dt;if(KEYS.ArrowDown)camY+=200*dt;if(KEYS.ArrowLeft||KEYS.ArrowRight||KEYS.ArrowUp||KEYS.ArrowDown)clampCam();
       drawMap(dt);drawTop();drawPanel();drawToasts(dt);}
-    else if(scene==='town'&&townCur)drawTown();
+    else if(scene==='town'&&townCur){drawTown();drawToasts(dt);}
     if(OV==='hero')drawHero();else if(OV==='menu')drawMenu();
   }
   else if(scene==='battle'&&B){if(!DLG.length)battleUpdate(dt);drawBattle(dt);}
