@@ -1,0 +1,46 @@
+Redraw every sprite on the attached sheet (town_sheet.png) as high-quality pixel art for a fantasy turn-based strategy game, in the same style as the attached style reference (objects2_sheet_v2.jpg): 3/4 front view, soft light from the top-left, dark 1-px outline, rich but slightly muted colours, clean readable shapes that still read well at small size.
+
+The sprites on the sheet are only ROUGH SKETCHES. Keep the idea and position of each one, but redesign it properly with real volume, materials and detail. Every building must have its own unique silhouette. Do NOT reuse one house shape with different colours.
+
+STRICT LAYOUT RULES (the sheet is cut automatically):
+- Keep the image proportions, the 5 x 5 grid and every cell exactly where it is. Do not move, add or remove cells.
+- Keep the flat magenta background (#FF00FF) inside every cell. No shadows, ground, glow or gradients on the magenta. Do not use magenta or pink in the sprites.
+- Keep the dark grey (#202020) gaps between cells and the white labels under the cells unchanged.
+- Each object must stay fully inside its own cell, standing near the bottom edge, centred, filling about 80-95% of the cell.
+- Pixel art only: hard edges, no anti-aliasing against the magenta, no blur.
+- No text, numbers, people or creatures inside the cells.
+
+ROW 1 - Kingdom buildings (light stone, blue roofs):
+- bd_k_pike: barracks, a long stone hall with racks of spears against the wall
+- bd_k_archer: archery range, an open wooden shelter with a big round target and an arrow in it
+- bd_k_sword: armoury / smithy with a glowing forge, smoking chimney, an anvil and a sword
+- bd_k_monk: monastery with a bell tower and a round stained-glass window
+- bd_k_knight: stables with three stalls, hay and a banner on the roof
+
+ROW 2 - Horde buildings (mud, hides, bones, red cloth):
+- bd_h_gob: goblin den, a mud mound with a dark burrow entrance, tusks and a skull on top
+- bd_h_wolf: wolf kennel behind a sharp wooden palisade, a gnawed bone at the entrance
+- bd_h_orc: orc barracks, a heavy timber hall with a red hide roof and big horns
+- bd_h_shaman: shaman's hut on stilts, straw roof, purple cloth, a cauldron with green fire
+- bd_h_troll: troll cave, a massive grey rock with a huge dark mouth, moss and bones
+
+ROW 3 - town centre and walls:
+- bd_hall2: town hall with columns, a blue pediment and a golden clock
+- bd_hall3: grand capitol, white marble with a large golden dome
+- bd_fort: fort, a wooden log palisade with a gate and one watchtower
+- bd_citadel: citadel, a thick square stone keep with battlements and low stone walls
+- bd_castle: full castle with tall round towers, blue spires and an iron gate
+
+ROW 4 - magic and trade (each guild is bigger than the previous one):
+- bd_guild: small mage tower, one storey, violet pointed roof, a glowing window
+- bd_guild2: taller mage tower with a balcony and a small side annex
+- bd_guild3: great mage tower with side turrets and a huge blue crystal orb on top
+- bd_market: market stall with a red and white striped awning, fruit, crates and barrels
+- bd_tavern: cosy half-timbered tavern, thatched roof, warm lit window, hanging sign with a beer mug
+
+ROW 5 - adventure map objects:
+- ob_bank_0: old crypt, a small grey mausoleum on steps with a skull above the door and a leaning stone cross
+- ob_bank_1: dragon's lair, NOT A HOUSE: jagged red volcanic rocks, a cave mouth with stone fangs, a heap of gold inside
+- ob_bank_2: troll cave, NOT A HOUSE: a mossy green hill with a dark cave entrance half blocked by a boulder, a wooden club beside it
+- ob_mill_body: windmill tower WITHOUT sails, only the wooden axle hub at the top centre
+- ob_mill_sails: ONLY the four windmill sails, straight front view, a perfect symmetrical cross centred exactly in the cell (the game rotates this sprite)

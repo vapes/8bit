@@ -1,0 +1,11 @@
+Make TWO separate square images (1:1, at least 1024x1024). Each is a background for the town screen of a fantasy turn-based strategy game. Match the pixel-art style of the attached reference (objects2_sheet_v2.jpg).
+
+Common rules for both:
+- Detailed pixel art with a visible, even pixel grid, no blur, no text, no user interface, no frames, no characters.
+- Dusk light, rather dark, muted and low contrast: menus will be drawn on top, so it must not distract.
+- The image will be cropped for both tall phone screens and wide screens: keep the main castle in the centre, and fill the edges with scenery that can be cut off.
+- Sky in the top third, the castle in the middle, ground and road in the bottom third.
+
+IMAGE 1 - Kingdom: a white stone castle with blue roofs on a green hill, warm lights in the windows, a river and distant mountains, deep blue evening sky with the first stars.
+
+IMAGE 2 - Horde: a brutal fortress of rock, logs and giant bones with red banners, bonfires and smoke, barren cracked land and black cliffs, dark red stormy sky.
