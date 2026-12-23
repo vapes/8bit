@@ -1,0 +1,19 @@
+The attached images are screenshots of the adventure map in my pixel-art turn-based fantasy strategy game (landscape and portrait phone layouts). Redesign the look of the map and make it beautiful, like a polished commercial 16-bit era strategy game.
+
+STEP 1 - MOCKUP. Repaint the landscape screenshot at the same size and proportions:
+- Keep the gameplay layout: the castle, hero, monsters, mines, resources, road, lake and forests stay in the same places, on the same square grid (one tile = 64 x 64 px on the landscape screenshot).
+- Improve the ground: richer grass, natural transitions between grass, dirt, sand and dark forest floor, soft shorelines, more depth in the water, a more natural road.
+- Mountains must look like connected ridges and forests like dense woods, not rows of identical icons.
+- Add small details (flowers, grass tufts, pebbles, bushes), but keep the ground calmer than the objects. Units, resources and buildings must stand out at a glance on a small phone screen.
+- Soft light from the top-left, dark outlines on objects, crisp pixel art, no blur.
+- Improve the interface frames, buttons and side panel in the same wood-and-brass style. Keep all buttons and texts where they are.
+
+STEP 2 - SPRITE SHEET with the parts of the mockup, as a separate PNG:
+- Real transparent background (alpha channel). Do not paint a checkerboard. If transparency is impossible, use flat magenta #FF00FF.
+- Every sprite is separate, with at least 16 px of empty space around it. No labels, no shadows or glow outside the sprites.
+- Same pixel size and same scale as in the mockup.
+- Ground: seamless square textures of grass, dirt, sand, dark forest floor and water, without outlines.
+- Mountains: 6 different ones, including wide ones 2-3 tiles across. Trees: 6 different, plus 3 dense groups 2-3 tiles wide.
+- Road: straight horizontal, straight vertical, 4 corners, 4 T-junctions, crossing, 4 ends.
+- Small decorations: flowers, tufts, bushes, stones, stumps, reeds.
+- Objects: gold mine, ore mine, sawmill, gold, wood and ore piles, chest, artifact, shrine, windmill, well, portal, hut, crypt, knowledge stone.
